@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launchpad Survival — Solana tokens after 7 &amp; 30 days</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="masthead">
+  <div class="mast-left">
+    <span class="wordmark">LAUNCHPAD SURVIVAL</span>
+    <span class="mast-div" aria-hidden="true"></span>
+    <span class="mast-sub">Solana · Day 7 / Day 30</span>
+  </div>
+  <p id="state-sentence" class="state-sentence" aria-live="polite">Loading…</p>
+  <div class="mast-right">
+    <div class="seg" role="group" aria-label="Day">
+      <button type="button" data-day="7">Day 7</button>
+      <button type="button" data-day="30" class="active">Day 30<span class="censor-dot" aria-hidden="true"></span></button>
+    </div>
+    <span class="attrib"><span class="dot" aria-hidden="true"></span>Data by CoinGecko API<span id="cached-dot" class="cached-dot hidden" title="Showing cached data — the live fetch failed"></span></span>
+  </div>
+</header>
+
+<div class="filterbar" role="region" aria-label="Filters">
+  <div class="filter-group" role="group" aria-label="Cohort">
+    <span class="filter-label" id="cohort-label">Cohort</span>
+    <div id="cohort-chips" class="chips" role="group" aria-labelledby="cohort-label"></div>
+  </div>
+  <div class="filter-group" role="group" aria-label="Reserve threshold">
+    <span class="filter-label" id="threshold-label">Threshold</span>
+    <div id="threshold-chips" class="chips" role="group" aria-labelledby="threshold-label">
+      <button type="button" data-threshold="500">$500</button>
+      <button type="button" data-threshold="1000" class="active">$1,000</button>
+      <button type="button" data-threshold="5000">$5,000</button>
+    </div>
+  </div>
+  <div class="filter-group">
+    <label class="filter-label" for="pad-select">Launchpad</label>
+    <select id="pad-select">
+      <option value="all">All launchpads</option>
+      <option value="pump-fun">Pump.fun</option>
+      <option value="raydium-launchlab">Raydium Launchlab</option>
+      <option value="meteora-dbc">Meteora DBC</option>
+      <option value="boop-fun">Boop.fun — 0 launches</option>
+    </select>
+  </div>
+</div>
+
+<main>
+  <section class="hero" id="hero" aria-busy="true">
+    <div class="skel" style="height:16px;width:280px"></div>
+    <div class="skel" style="height:110px;width:420px;margin-top:16px"></div>
+    <div class="skel" style="height:24px;width:520px;margin-top:16px"></div>
+  </section>
+
+  <section id="decay-section" aria-labelledby="decay-title">
+    <div class="section-head"><h2 id="decay-title">The index decays — that is the day-30 evidence</h2><span class="side">Indexed pools per hour, by pool age · log scale · measured 4 Dec 2026</span></div>
+    <figure class="chart" id="decay-figure" role="img" aria-label="Indexed pools per hour by pool age. Loading.">
+      <div id="decay-chart"><div class="skel" style="height:260px"></div></div>
+      <div id="decay-table" class="table-wrap" style="margin-top:16px"></div>
+      <p class="detail-strip" id="detail-decay">Select a point for details.</p>
+    </figure>
+    <p class="caption">The CoinGecko megafilter is a live index: dead pools vanish from it, so the older the age bucket, the fewer pools remain listed. A retrospective “cohort” built from today’s index therefore has no launch denominator — the rates below are shares of survivors only.</p>
+  </section>
+
+  <section id="forward-section" aria-labelledby="forward-title">
+    <div class="section-head"><h2 id="forward-title">Forward cohorts — December 2026</h2><span class="side">Snapshotted daily from launch · real launch denominator</span></div>
+    <div id="forward-body"><div class="skel" style="height:120px"></div></div>
+  </section>
+
+  <section id="cards-section" aria-labelledby="cards-title">
+    <div class="section-head"><h2 id="cards-title">Survival by launchpad</h2><span class="side" id="cards-side"></span></div>
+    <div class="cards" id="cards">
+      <div class="skel" style="height:220px"></div>
+      <div class="skel" style="height:220px"></div>
+      <div class="skel" style="height:220px"></div>
+      <div class="skel" style="height:220px"></div>
+    </div>
+    <p class="survivors-note" data-survivors-note></p>
+  </section>
+
+  <section id="chart-11-section" aria-labelledby="chart-11-title">
+    <div class="section-head"><h2 id="chart-11-title">Day 7 vs Day 30</h2><span class="side">Wilson 95% CI whiskers · scale locked 0–100%</span></div>
+    <figure class="chart" id="chart-11" role="img" aria-label="Survival by launchpad, day 7 versus day 30. Loading.">
+      <div id="bars-11"><div class="skel" style="height:180px"></div></div>
+      <p class="detail-strip" id="detail-11">Select a bar for details.</p>
+      <p class="survivors-note" data-survivors-note></p>
+    </figure>
+  </section>
+
+  <section id="wall-section" aria-labelledby="wall-title">
+    <div class="section-head"><h2 id="wall-title">Every token in the cohort</h2><span class="side">Each dot is one token. Filled = survived the rule.</span></div>
+    <div id="wall"><div class="skel" style="height:120px"></div></div>
+    <p class="detail-strip" id="detail-wall">Select a dot for details.</p>
+    <p class="survivors-note" data-survivors-note></p>
+  </section>
+
+  <section id="chart-12-section" aria-labelledby="chart-12-title">
+    <div class="section-head"><h2 id="chart-12-title">Survival across cohort weeks</h2><span class="side">Shared 0–100% scale · hollow amber = censored</span></div>
+    <figure class="chart" id="chart-12" role="img" aria-label="Survival across cohort weeks, one panel per launchpad. Loading.">
+      <div class="panels" id="panels-12">
+        <div class="skel" style="height:160px"></div>
+        <div class="skel" style="height:160px"></div>
+      </div>
+      <p class="detail-strip" id="detail-12">Select a point for details.</p>
+      <p class="survivors-note" data-survivors-note></p>
+    </figure>
+  </section>
+
+  <section id="chart-13-section" aria-labelledby="chart-13-title">
+    <div class="section-head"><h2 id="chart-13-title">Does the answer move with the threshold?</h2><span class="side" id="chart-13-side">Survival %, at $500 / $1,000 / $5,000 reserve cutoffs.</span></div>
+    <figure class="chart" id="chart-13" role="img" aria-label="Threshold sensitivity dumbbell chart. Loading.">
+      <div id="dumbbell-13"><div class="skel" style="height:240px"></div></div>
+      <p class="detail-strip" id="detail-13">Select a point for details.</p>
+      <p class="survivors-note" data-survivors-note></p>
+    </figure>
+  </section>
+
+  <section id="chart-14-section" aria-labelledby="chart-14-title">
+    <div class="section-head"><h2 id="chart-14-title">Bonding vs graduated</h2><span class="side">Day-30 survival within each stage</span></div>
+    <div id="split-14"><div class="skel" style="height:120px"></div></div>
+  </section>
+
+  <section id="nomatch" class="hidden" aria-labelledby="nomatch-title">
+    <div class="amber-card">
+      <h3 id="nomatch-title">No tokens match this slice.</h3>
+      <p id="nomatch-text">Nothing was collected for this combination yet.</p>
+      <button type="button" class="btn" id="clear-filters">Clear filters</button>
+    </div>
+  </section>
+
+  <section id="table-section" aria-labelledby="table-title">
+    <div class="section-head"><h2 id="table-title">Cohort detail</h2><span class="side">All values from local cohort results JSON.</span></div>
+    <div class="table-wrap">
+      <table id="cohort-table" class="stacked">
+        <thead>
+          <tr>
+            <th>Launchpad</th>
+            <th class="num sortable" data-sort="n">N <span class="caret"></span></th>
+            <th class="num sortable" data-sort="alive7">Alive D7 <span class="caret"></span></th>
+            <th class="num sortable" data-sort="alive30">Alive D30 <span class="caret"></span></th>
+            <th class="num sortable" data-sort="rate">Survival % <span class="caret"></span></th>
+            <th class="num">Wilson 95% CI</th>
+            <th class="num sortable" data-sort="s500">@$500 <span class="caret"></span></th>
+            <th class="num sortable" data-sort="s1000">@$1k <span class="caret"></span></th>
+            <th class="num sortable" data-sort="s5000">@$5k <span class="caret"></span></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="panel-note" id="table-note"></p>
+    <p class="survivors-note" data-survivors-note></p>
+    <details class="method">
+      <summary>Method &amp; caveats ▸</summary>
+      <p><strong>Survival rule.</strong> A token/pool survives at day N if (a) a CoinGecko
+      record exists at day N (±1 day), <em>and</em> (b) <code>reserve_in_usd</code>
+      is at or above the selected threshold, <em>and</em> (c) trailing 24h volume is
+      greater than $0. Missing record, missing reserve, or missing volume counts as a
+      <strong>failure</strong>, not as unknown.</p>
+      <p><strong>Unit.</strong> One token/mint, tracked by its pool. Stage is recorded as
+      bonding-curve vs. graduated in the snapshots; the checker does not yet aggregate
+      survival by stage, so the bonding-vs-graduated chart is pending and shows no
+      invented rates.</p>
+      <p><strong>Sampling.</strong> Pump.fun launches ~31 pools/minute (~313k/week, measured
+      4 Dec 2026), so its weekly cohorts are a <em>systematic sample</em> of ~1,500 pools —
+      full enumeration would be ~15,600 API pages per week. Raydium LaunchLab
+      (~3k/week) and Meteora DBC (~13.7k/week) are fully enumerated. Boop.fun had
+      0 launches in the 7 days before the pilot and only 3 pools total in the index
+      (newest created 2 May 2025), so it is reported as ~0 launches with no cohort.</p>
+      <p><strong>Censoring.</strong> Cohorts from 1–31 Oct 2026 are matured for day-30.
+      December 2026 cohorts are live day-7 only and are labelled censored for day-30:
+      a pool whose day-N date has not arrived yet is censored, never counted as failed.</p>
+      <p><strong>Survivorship bias.</strong> A present-day pool listing only shows pools
+      that still exist. Dead or rugged pools vanish from the listing, which biases
+      naive survival rates upward. This study snapshots the created-pool list daily
+      going forward; a pool ID that is missing at re-check counts as a failure.
+      Historical October cohorts are therefore upper bounds, not exact rates.</p>
+      <p><strong>Threshold sensitivity.</strong> Use the $500 / $1,000 / $5,000 toggle to see
+      how the survival rate moves with the reserve floor. Trade counts and unique
+      traders are stored per pool for robustness checks against thin or wash liquidity.</p>
+      <p><strong>Confidence intervals.</strong> Wilson 95% intervals. When n &lt; 30 the
+      interval is suppressed in charts (a 0/12 result is not a rate); the table still
+      shows the computed value with the sample size beside it.</p>
+      <p><strong>Index decay — why retrospective cohorts cannot be reconstructed.</strong>
+      The CoinGecko megafilter is a live index, not an archive: dead pools vanish
+      from it. Measured 4 Dec 2026, indexed pools per hour fall from ~1,374 (0–24h)
+      to ~8.7 (30–37d) for Pump.fun, ~74 to ~0.3 for Meteora DBC, and ~19 to ~0.5
+      for Raydium LaunchLab. A snapshot of the Oct 5–12 launches taken on 4 Dec
+      found only ~0.1–0.4% of them still indexed. The October rates on this page
+      are therefore the share of still-indexed pools passing the rule
+      (survivors-only — denominator is not launches), and the honest day-30
+      headline is an upper bound: indexed fraction × pass rate among indexed,
+      order ~0.1%. No sampling design can recover a retrospective denominator
+      from this index; a true launch denominator would need an on-chain indexer,
+      out of scope for this build. Full numbers: see the decay curve above and
+      <code>../DECAY.md</code>.</p>
+      <p><strong>Forward cohorts.</strong> December 2026 launches are snapshotted
+      daily from 4 Dec, so their denominator is real launches. Day-7 survival
+      becomes measurable Dec 8–14 (Nov 30 cohort first, Dec 7 cohort from Dec 14);
+      day-30 for December launches lands in January, after the hackathon — the
+      decay curve above is the day-30 evidence for the demo.</p>
+      <p><strong>Source.</strong> Pool creation, reserve, volume, and trade data come from
+      the CoinGecko onchain API (megafilter + pool endpoints) on the Solana network.
+      Data by CoinGecko API.</p>
+    </details>
+  </section>
+
+  <section id="empty-state" class="help hidden" aria-labelledby="empty-title">
+    <h2 id="empty-title">No results yet</h2>
+    <p>No cohort results have been collected. Run the collector, then the checker:</p>
+    <pre>cp .env.example .env   # put your CoinGecko API key in .env
+set -a; source .env; set +a
+python3 collector.py --cohort 2026-10-05 --dex all
+python3 checker.py --cohort 2026-10-05 --day 30
+python3 server.py</pre>
+    <p>Or test the pipeline without a key:</p>
+    <pre>python3 collector.py --cohort 2026-10-05 --dex pump-fun --dry-run
+python3 checker.py --cohort 2026-10-05 --day 30 --dry-run</pre>
+  </section>
+</main>
+
+<footer>
+  <p>Data by CoinGecko API <span class="fetched" id="fetched"></span></p>
+  <p class="disclaimer">Pilot study · not investment advice</p>
+</footer>
+
+<script id="decay-seed" type="application/json">{"measured":"2026-12-04","source":"CoinGecko megafilter page-span rate, parent-measured; launch rates from the pilot (PILOT.md). See ../DECAY.md.","ages":["0–24h","7–14d","30–37d"],"launch_rate_per_hour":{"pump-fun":1860,"meteora-dbc":84,"raydium-launchlab":19,"boop-fun":0},"indexed_per_hour":{"pump-fun":[1374,2100,8.7],"meteora-dbc":[74,9.0,0.3],"raydium-launchlab":[19,3.4,0.5],"boop-fun":[0,0,0]},"snapshot_oct05_12":{"pump-fun":{"launched":313000,"still_indexed":437,"note":"2.6/hour in time slices x 168h"},"meteora-dbc":{"launched":13700,"still_indexed":44,"note":"full enumeration"},"raydium-launchlab":{"launched":3000,"still_indexed":13,"note":"full enumeration"},"boop-fun":{"launched":0,"still_indexed":0,"note":"~0 launches"}},"notes":["Pump.fun 7–14d read ~2,100/h — same order as its launch rate; those pools are genuinely 7 days old, so Pump.fun barely decays by day 14 and the cliff sits between ~14d and ~30d."]}</script>
+<script id="bootstrap" type="application/json">{"cohort":"2026-11-02","day":30,"dry_run":true,"evaluation":"pilot page-1 sample from the megafilter (4 Dec 2026) — NOT a real cohort result","generated_at":"2026-12-04T00:10:00Z","label":"PILOT SAMPLE — n=20, not representative","note":"PILOT SAMPLE — n=20, not representative. Pump.fun Oct cohort page-1: 3/20 passed the $1,000 survival rule. Replace with real cohort data by running collector.py + checker.py.","per_launchpad":{"boop-fun":{"censored":0,"evaluated":0,"missing":0,"n":0,"note":"~0 launches: 0 pools in the 7 days before the pilot; only 3 pools total in the index, newest created 2 May 2025.","rate_1000":null,"rate_500":null,"rate_5000":null,"survived_1000":null,"survived_500":null,"survived_5000":null,"wilson_ci_1000":[0.0,0.0]},"meteora-dbc":{"censored":0,"evaluated":0,"missing":0,"n":0,"note":"Not sampled in the pilot.","rate_1000":null,"rate_500":null,"rate_5000":null,"survived_1000":null,"survived_500":null,"survived_5000":null,"wilson_ci_1000":[0.0,0.0]},"pump-fun":{"censored":0,"evaluated":20,"missing":0,"n":20,"note":"Page-1 sample of pump-fun pools aged 30-37 days (created 3-4 Nov 2026), newest-in-window only — not a random sample. Only pools still listed appear, so 15% is an upper bound (survivorship bias). Thresholds other than $1,000 were not measured in the pilot.","rate_1000":0.15,"rate_500":null,"rate_5000":null,"survived_1000":3,"survived_500":null,"survived_5000":null,"wilson_ci_1000":[0.052,0.36]},"raydium-launchlab":{"censored":0,"evaluated":0,"missing":0,"n":0,"note":"Not sampled in the pilot.","rate_1000":null,"rate_500":null,"rate_5000":null,"survived_1000":null,"survived_500":null,"survived_5000":null,"wilson_ci_1000":[0.0,0.0]}},"primary_threshold_usd":1000,"rule":"survives iff record exists at day N (+/-1d) AND reserve_in_usd >= threshold AND trailing 24h volume > $0; missing record/reserve/volume = failure","status":"pilot","thresholds_usd":[500,1000,5000]}</script>
+<script src="app.js"></script>
+</body>
+</html>
