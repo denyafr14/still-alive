@@ -43,6 +43,9 @@ DEX_LABELS = dict(LAUNCHPADS, **{
     "meteora": "Meteora",
     "meteora-damm-v2": "Meteora DAMM v2",
     "pumpswap": "PumpSwap",
+    "raydium-clmm": "Raydium CLMM",
+    "meteora-dlmm": "Meteora DLMM",
+    "orca-whirlpool": "Orca Whirlpool",
 })
 
 RESERVE_FLOOR_USD = 1000

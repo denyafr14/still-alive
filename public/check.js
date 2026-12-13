@@ -1567,6 +1567,175 @@
     });
   }
 
+  /* ---------- Same-name comparison --------------------------------
+   * Type a name, get the same-name Solana tokens side by side: same
+   * verdict rule as the single-mint checker, components shown, no
+   * invented score, no exit test in the list. Clicking a card opens
+   * the full verdict. Backend: /api/compare (same-origin first, then
+   * the hosted worker, like fetchVerdict). */
+  var compareForm = document.getElementById("compare-form");
+  var compareInput = document.getElementById("compare-input");
+  var compareButton = document.getElementById("compare-button");
+  var compareBox = document.getElementById("compare-results");
+
+  function fetchCompare(base, query) {
+    return fetch(base + "/api/compare?q=" + encodeURIComponent(query))
+      .then(function (resp) {
+        return resp.json().catch(function () { return {}; })
+          .then(function (body) {
+            return { status: resp.status, body: body };
+          });
+      });
+  }
+
+  function compareCardHtml(r) {
+    var rows = [];
+    function row(label, value) {
+      if (value != null && value !== "") rows.push([label, value]);
+    }
+    row("Reserve", fmtUsd(r.total_reserve_in_usd));
+    row("Volume 24h", fmtUsd(r.volume_h24_usd));
+    if (r.age_days != null) {
+      row("Age, oldest pool found", fmtAge(r.age_days) +
+        (r.oldest_pool_created_at
+          ? " (" + fmtDocDate(r.oldest_pool_created_at) + ")" : ""));
+    }
+    if (r.origin_dex_label) row("Origin", r.origin_dex_label);
+    if (r.holders_count != null) {
+      row("Holders", fmtInt(r.holders_count) +
+        (r.top10_percentage != null
+          ? " · top 10 hold " + fmtPct1(r.top10_percentage) : ""));
+    }
+    row("Socials listed", r.socials && r.socials.length
+      ? r.socials.join(" · ") : "none");
+    var html = '<button type="button" class="compare-card status-' +
+      esc(r.status) + '" data-mint="' + esc(r.mint) + '">';
+    html += '<span class="compare-rank">No. ' + esc(r.rank) + "</span>";
+    html += '<span class="compare-status">' + esc(r.status_label) +
+      "</span>";
+    if (r.is_earliest) {
+      html += '<span class="compare-earliest">earliest of this name</span>';
+    }
+    html += '<span class="compare-id">' +
+      tokenAvatarHtml({ name: r.name, symbol: r.symbol,
+                        image_url: r.image_url }, true) +
+      '<span class="compare-name">' + esc(r.name || "Unnamed token") +
+      "</span>" +
+      (r.symbol ? '<span class="compare-sym">' + esc(r.symbol) +
+        "</span>" : "") + "</span>";
+    html += '<span class="compare-mint mono">' + esc(shortMint(r.mint)) +
+      "</span>";
+    rows.forEach(function (pair) {
+      html += '<span class="ledger-row"><span class="ledger-label">' +
+        esc(pair[0]) + '</span><span class="leader" aria-hidden="true">' +
+        '</span><span class="ledger-value">' + esc(pair[1]) +
+        "</span></span>";
+    });
+    html += '<span class="compare-open">open full verdict →</span>';
+    html += "</button>";
+    return html;
+  }
+
+  function renderCompare(doc) {
+    var results = doc.results || [];
+    if (!results.length) {
+      compareBox.innerHTML = '<div class="compare-empty">' +
+        "<p>No Solana token in the CoinGecko index has \u201C" +
+        esc(doc.query) + "\u201D in its name or symbol.</p>" +
+        '<p class="compare-empty-note">Either it never launched, or ' +
+        "it is already gone from the index. That is the finding.</p>" +
+        "</div>";
+      return;
+    }
+    var counts = doc.counts || {};
+    var countParts = [];
+    [["alive", "alive"], ["dying", "dying"], ["dead", "dead"],
+     ["not-indexed", "not indexed"]].forEach(function (pair) {
+      if (counts[pair[0]]) {
+        countParts.push(counts[pair[0]] + " " + pair[1]);
+      }
+    });
+    var html = '<div class="compare-head">' +
+      '<h2 class="compare-title">\u201C' + esc(doc.query) + "\u201D — " +
+      results.length + (results.length === 1 ? " token" : " tokens") +
+      " share the name</h2>" +
+      '<p class="compare-counts">' + esc(countParts.join(" · ")) +
+      "</p>" +
+      '<p class="compare-method">' + esc(doc.method || "") + "</p>" +
+      "</div>";
+    html += '<div class="compare-grid">';
+    results.forEach(function (r) { html += compareCardHtml(r); });
+    html += "</div>";
+    html += '<p class="compare-foot">Data by CoinGecko API · checked ' +
+      esc(fmtDocTime(doc.checked_at)) +
+      " · tap a card for the full verdict</p>";
+    compareBox.innerHTML = html;
+    compareBox.querySelectorAll(".compare-card").forEach(function (card) {
+      card.addEventListener("click", function () {
+        var mint = card.getAttribute("data-mint");
+        if (!MINT_RE.test(mint || "")) return;
+        input.value = mint;
+        try {
+          history.replaceState(null, "",
+            "?mint=" + encodeURIComponent(mint));
+        } catch (e) { /* shareable URL is best-effort */ }
+        liveCheck(mint);
+      });
+    });
+  }
+
+  function runCompare(query) {
+    hideNotice();
+    hideFormError();
+    compareButton.disabled = true;
+    compareButton.textContent = "Comparing…";
+    compareBox.innerHTML = '<div class="loading-card">' +
+      '<span class="loading-text">lining up the bodies…</span> ' +
+      '<span class="mono">' + esc(query) + "</span></div>";
+    function done(result) {
+      compareButton.disabled = false;
+      compareButton.textContent = "Compare";
+      if (result.status === 200 && result.body &&
+          Array.isArray(result.body.results)) {
+        renderCompare(result.body);
+        compareBox.scrollIntoView({ behavior: "smooth",
+                                    block: "start" });
+        return;
+      }
+      compareBox.innerHTML = "";
+      showNotice((result.body && result.body.error) ||
+        "Comparison failed (HTTP " + result.status + ").");
+    }
+    fetchCompare("", query)
+      .then(function (result) {
+        if (result.status === 404 || result.status === 503) {
+          return fetchCompare(LIVE_BACKEND, query);
+        }
+        return result;
+      }, function () {
+        return fetchCompare(LIVE_BACKEND, query);
+      })
+      .then(done)
+      .catch(function () {
+        compareButton.disabled = false;
+        compareButton.textContent = "Compare";
+        compareBox.innerHTML = "";
+        showNotice("Comparison unreachable. Try again in a minute.");
+      });
+  }
+
+  if (compareForm) {
+    compareForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var query = compareInput.value.trim().replace(/\s+/g, " ");
+      if (query.length < 2 || !/[A-Za-z0-9]/.test(query)) {
+        showFormError("Type a token name, at least 2 characters.");
+        return;
+      }
+      runCompare(query);
+    });
+  }
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (batchMode) { submitBatch(); return; }
@@ -1620,5 +1789,10 @@
   if (initialMint && MINT_RE.test(initialMint)) {
     input.value = initialMint;
     liveCheck(initialMint);
+  }
+  var initialQuery = (params.get("q") || "").trim();
+  if (initialQuery.length >= 2 && compareInput) {
+    compareInput.value = initialQuery;
+    runCompare(initialQuery);
   }
 })();

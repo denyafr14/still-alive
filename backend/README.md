@@ -27,6 +27,19 @@ key is held only as the `COINGECKO_API_KEY` worker secret.
   - `503` `COINGECKO_API_KEY` secret not set on the worker
   - A CoinGecko 404 is a verdict (`not-indexed`, HTTP 200), not an error:
     dead tokens vanish from the live index, and absence is the finding.
+- `GET /api/compare?q=<name>` → same-name Solana tokens side by side:
+  `{query, checked_at, method, count, counts, results[]}`, at most 8
+  results ranked by total reserve, each with the single-mint verdict
+  status, reserve, 24h volume, age from the oldest pool search
+  returned (plus top pool), origin DEX, holders, top-10 share, socials
+  listed, and `is_earliest` on the earliest of the group. Candidates
+  come from `/onchain/search/pools` (name/symbol must contain the
+  term, deduped by mint, cap 12), one `tokens/multi` call supplies
+  total reserve for ranking (search pool reserve can be spoofed:
+  $1.12B claimed vs $113 real, observed 13 Dec 2026), and `/info`
+  covers the eight shown: at most 10 upstream calls, 5-minute cache,
+  rate-limit cost 6 tokens. `400` invalid name, `429`/`502`/`503` as
+  `/api/check`. An empty `results` is an honest empty state, HTTP 200.
 - `GET /api/wallet?owner=<base58>` → token mints a wallet holds:
   `{"owner", "count", "tokens": [{"mint", "amount_ui", "decimals"}]}`
   sorted by amount descending, capped at 50 (`count` is the full

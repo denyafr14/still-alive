@@ -90,6 +90,20 @@
       <p class="wallet-note">Scan the tokens in your wallet.
         Read-only. We never ask you to sign anything.</p>
     </form>
+    <form id="compare-form" class="compare-form" autocomplete="off">
+      <label class="form-label" for="compare-input">Or compare a name:</label>
+      <div class="form-row">
+        <input id="compare-input" class="mint-input" type="text"
+               placeholder="e.g. pepe, cat, dog — every token with that name"
+               spellcheck="false" autocapitalize="off" autocorrect="off"
+               inputmode="text" enterkeyhint="search" maxlength="32">
+        <button id="compare-button" class="check-button" type="submit">Compare</button>
+      </div>
+      <p class="compare-note">When a name booms, copycats deploy under it.
+        This lines up the same-name tokens and shows which ones are still
+        alive. Not a ranking of what to buy.</p>
+    </form>
+    <div id="compare-results" class="compare-results" aria-live="polite"></div>
     <p id="wallet-summary" class="wallet-summary hidden" role="status"></p>
     <p id="batch-progress" class="batch-progress hidden" role="status"></p>
     <div id="batch-results" class="batch-results"></div>

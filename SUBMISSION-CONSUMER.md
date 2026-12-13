@@ -46,6 +46,13 @@ alive? Paste a mint address. You get one verdict card:
   simulation of selling about $100 into USDC. "Selling ~$100 moves
   the price under 0.01%" for a liquid token; "no Jupiter route out"
   for a dead one. Quote only, never a transaction.
+- Same-name comparison: type a name (pepe, cat, dog) and every Solana
+  token carrying that name lines up side by side, up to eight, each
+  with the same verdict and the components visible: reserve, volume,
+  age, origin, holders, socials listed, earliest of the group marked.
+  When a name booms and copycats deploy under it, this shows which
+  ones are still alive. No invented score, not a ranking of what to
+  buy. Clicking a card opens the full verdict.
 
 "Not indexed" is a verdict, not an error. CoinGecko's index is live:
 dead tokens vanish from it. Absence is part of the answer.
@@ -84,6 +91,14 @@ calls four Solana endpoints server-side:
   holding, socials.
 - `/onchain/networks/solana/tokens/{mint}/top_holders` — top-5 account
   share, labelled as including pool vaults.
+
+Same-name comparison adds `/onchain/search/pools` (Solana, name
+search with base-token include) to find candidates, one
+`/onchain/networks/solana/tokens/multi/{mints}` call for every
+candidate's total reserve, and `/info` for the eight shown. Ranking
+uses total reserve, never search pool reserve, which can be spoofed:
+on 13 Dec 2026 a search pool claimed $1.12B reserve for a token whose
+total reserve was $113. The comparison files it as dying, correctly.
 
 The cohort study uses `/onchain/pools/megafilter` to enumerate launch
 cohorts and `/onchain/networks/solana/pools/{address}` to re-check

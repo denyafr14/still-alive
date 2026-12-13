@@ -10,6 +10,9 @@
  * Routes:
  *   GET /api/health           {"ok": true, "checker": "live"|"no-key"}
  *   GET /api/check?mint=...   survival verdict for one Solana token mint
+ *   GET /api/compare?q=...    same-name tokens side by side (name search,
+ *                             deduped by mint, ranked by total reserve,
+ *                             same verdict rule per token; no exit test)
  *   GET /api/wallet?owner=... token mints held by a wallet (read-only;
  *                             the page connects a wallet only to read
  *                             its public key, never to sign anything)
@@ -49,6 +52,15 @@ const TOKEN_PROGRAMS = [
 const RPC_TIMEOUT_MS = 8_000;
 const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const CACHE_TTL_MS = 60_000;
+const COMPARE_CACHE_TTL_MS = 300_000;
+const COMPARE_CANDIDATES = 12;
+const COMPARE_RESULTS = 8;
+const COMPARE_RATE_COST = 6;
+const QUOTE_MINTS = new Set([
+  "So11111111111111111111111111111111111111112",  // wrapped SOL
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",  // USDC
+  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",  // USDT
+]);
 const FETCH_TIMEOUT_MS = 15_000;
 const RATE_LIMIT_PER_MINUTE = 20;
 
@@ -66,6 +78,9 @@ const DEX_LABELS = {
   "meteora": "Meteora",
   "meteora-damm-v2": "Meteora DAMM v2",
   "pumpswap": "PumpSwap",
+  "raydium-clmm": "Raydium CLMM",
+  "meteora-dlmm": "Meteora DLMM",
+  "orca-whirlpool": "Orca Whirlpool",
 };
 
 const RESERVE_FLOOR_USD = 1000;
@@ -866,11 +881,225 @@ async function checkToken(mint, key) {
 }
 
 /* ------------------------------------------------------------------ */
+/* same-name comparison                                                */
+/*                                                                     */
+/* CoinGecko pool search is fuzzy and its pool-level reserve can be    */
+/* spoofed (observed live 13 Dec 2026: a pool claiming $1.12B reserve  */
+/* for a token whose total reserve is $113). So candidates come from   */
+/* search, but ranking and verdicts use each token's own total         */
+/* reserve, exactly like the single-mint checker. Candidates are       */
+/* capped at 12 token fetches, results at 8 (pools + info each): at    */
+/* most 29 upstream calls per uncached query, cached 5 minutes.        */
+/* ------------------------------------------------------------------ */
+
+const SOCIAL_LABELS = {
+  "websites": "Website",
+  "twitter_handle": "X",
+  "telegram_handle": "Telegram",
+  "discord_url": "Discord",
+  "farcaster_url": "Farcaster",
+  "zora_url": "Zora",
+};
+
+export function compareCandidates(searchDoc, query) {
+  const included = new Map();
+  if (isDict(searchDoc) && Array.isArray(searchDoc.included)) {
+    for (const entry of searchDoc.included) {
+      if (isDict(entry) && typeof entry.id === "string") {
+        included.set(entry.id, isDict(entry.attributes)
+          ? entry.attributes : {});
+      }
+    }
+  }
+  const needle = query.toLowerCase();
+  const seen = new Set();
+  const candidates = [];
+  const pools = isDict(searchDoc) && Array.isArray(searchDoc.data)
+    ? searchDoc.data.filter(isDict) : [];
+  for (const pool of pools) {
+    const rel = isDict(pool.relationships) ? pool.relationships : {};
+    const base = isDict(rel.base_token) ? rel.base_token : {};
+    const baseId = get(isDict(base.data) ? base.data : {}, "id");
+    if (typeof baseId !== "string" || !baseId.startsWith("solana_")) {
+      continue;
+    }
+    const mint = baseId.slice("solana_".length);
+    if (!MINT_RE.test(mint) || QUOTE_MINTS.has(mint) || seen.has(mint)) {
+      continue;
+    }
+    const tokenAttrs = included.get(baseId) || {};
+    const name = get(tokenAttrs, "name");
+    const symbol = get(tokenAttrs, "symbol");
+    const haystack = ((name || "") + " " + (symbol || "")).toLowerCase();
+    if (!haystack.includes(needle)) continue; // same name, not theme
+    seen.add(mint);
+    candidates.push({"mint": mint, "name": name, "symbol": symbol,
+                     "search_pools": []});
+    if (candidates.length >= COMPARE_CANDIDATES) break;
+  }
+  const byMint = new Map(candidates.map((c) => [c.mint, c]));
+  for (const pool of pools) {
+    const rel = isDict(pool.relationships) ? pool.relationships : {};
+    const base = isDict(rel.base_token) ? rel.base_token : {};
+    const baseId = get(isDict(base.data) ? base.data : {}, "id");
+    if (typeof baseId !== "string") continue;
+    const candidate = byMint.get(baseId.slice("solana_".length));
+    if (candidate) candidate.search_pools.push(pool);
+  }
+  return candidates;
+}
+
+function socialLabels(socials) {
+  if (!isDict(socials)) return [];
+  const labels = [];
+  for (const [field, label] of Object.entries(SOCIAL_LABELS)) {
+    const value = socials[field];
+    if (Array.isArray(value) ? value.length > 0 : value) labels.push(label);
+  }
+  return labels;
+}
+
+async function compareByName(query, key) {
+  const searchDoc = await fetchCoinGecko(
+    "/onchain/search/pools?query=" + encodeURIComponent(query) +
+    "&network=solana&include=base_token", key);
+  const candidates = compareCandidates(searchDoc, query);
+  const checkedAt = new Date();
+  const base = {
+    "query": query,
+    "checked_at": isoZ(checkedAt),
+    "method": ("Solana tokens whose name or symbol contains the search " +
+               "term, from CoinGecko pool search, deduped by mint and " +
+               "ranked by total reserve. Pool-level reserve in search " +
+               "results can be spoofed, so ranking uses each token's " +
+               "own total reserve. Age is the oldest pool search " +
+               "returned for that token, plus its top pool. " +
+               "Same verdict rule as the single-mint checker. " +
+               "Not a ranking of what to buy."),
+    "attribution": "Data by CoinGecko API",
+  };
+  if (candidates.length === 0) {
+    return {...base, "count": 0, "counts": {}, "results": []};
+  }
+  // One multi-token call for every candidate: total reserve (the
+  // ranking input search pool reserve cannot be trusted for) plus each
+  // token's top pool. Age/origin come from the pools search returned
+  // for that mint plus its top pool; the method note says so.
+  const multiDoc = await fetchCoinGecko(
+    "/onchain/networks/solana/tokens/multi/" +
+    candidates.map((c) => c.mint).join(",") + "?include=top_pools", key);
+  const multiByMint = new Map();
+  if (isDict(multiDoc) && Array.isArray(multiDoc.data)) {
+    for (const item of multiDoc.data) {
+      if (!isDict(item)) continue;
+      const itemAttrs = isDict(item.attributes) ? item.attributes : {};
+      const address = get(itemAttrs, "address");
+      if (typeof address === "string") multiByMint.set(address, item);
+    }
+  }
+  const topPoolsByMint = new Map();
+  if (isDict(multiDoc) && Array.isArray(multiDoc.included)) {
+    for (const entry of multiDoc.included) {
+      if (!isDict(entry) || entry.type !== "pool") continue;
+      const rel = isDict(entry.relationships) ? entry.relationships : {};
+      const base = isDict(rel.base_token) ? rel.base_token : {};
+      const baseId = get(isDict(base.data) ? base.data : {}, "id");
+      if (typeof baseId === "string" && baseId.startsWith("solana_")) {
+        topPoolsByMint.set(baseId.slice("solana_".length), entry);
+      }
+    }
+  }
+  const ranked = [];
+  for (const candidate of candidates) {
+    const item = multiByMint.get(candidate.mint);
+    if (!item) continue;
+    const tokenAttrs = isDict(item.attributes) ? item.attributes : {};
+    const volume = isDict(tokenAttrs.volume_usd)
+      ? tokenAttrs.volume_usd : null;
+    const pools = [...candidate.search_pools];
+    const topPool = topPoolsByMint.get(candidate.mint);
+    if (topPool) {
+      const topAddress = get(
+        isDict(topPool.attributes) ? topPool.attributes : {}, "address");
+      const known = pools.some((p) =>
+        get(isDict(p.attributes) ? p.attributes : {}, "address") ===
+        topAddress);
+      if (!known) pools.push(topPool);
+    }
+    ranked.push({
+      ...candidate,
+      "token_doc": {"data": item},
+      "pools_doc": {"data": pools},
+      "reserve": num(get(tokenAttrs, "total_reserve_in_usd")),
+      "volume": volume ? num(get(volume, "h24")) : null,
+    });
+  }
+  ranked.sort((a, b) =>
+    (b.reserve ?? -1) - (a.reserve ?? -1) ||
+    (b.volume ?? -1) - (a.volume ?? -1));
+  const top = ranked.slice(0, COMPARE_RESULTS);
+
+  // Info for the shown eight: holders and socials. Supplementary:
+  // a failed info fetch degrades to absent fields, never a fake value.
+  const infoSettled = await Promise.allSettled(top.map((entry) =>
+    fetchCoinGecko(
+      "/onchain/networks/solana/tokens/" + entry.mint + "/info", key)));
+  const results = top.map((entry, i) => {
+    const infoResult = infoSettled[i];
+    const verdict = computeVerdict(
+      entry.mint, entry.token_doc, entry.pools_doc,
+      infoResult.status === "fulfilled" ? infoResult.value : null,
+      checkedAt);
+    const labels = socialLabels(verdict.socials);
+    return {
+      "rank": i + 1,
+      "mint": entry.mint,
+      "name": verdict.token ? verdict.token.name : entry.name,
+      "symbol": verdict.token ? verdict.token.symbol : entry.symbol,
+      "image_url": verdict.token ? verdict.token.image_url : null,
+      "status": verdict.status,
+      "status_label": verdict.status_label,
+      "milestone": verdict.milestone,
+      "total_reserve_in_usd": verdict.liquidity.total_reserve_in_usd,
+      "volume_h24_usd": verdict.liquidity.volume_h24_usd,
+      "age_days": verdict.origin ? verdict.origin.age_days : null,
+      "oldest_pool_created_at": verdict.origin
+        ? verdict.origin.oldest_pool_created_at : null,
+      "origin_dex_label": verdict.origin
+        ? verdict.origin.dex_label : null,
+      "pools_returned": verdict.liquidity.pools_returned,
+      "holders_count": verdict.holders ? verdict.holders.count : null,
+      "top10_percentage": verdict.holders
+        ? verdict.holders.top10_percentage : null,
+      "socials": labels,
+      "socials_count": labels.length,
+      "is_earliest": false,
+    };
+  });
+  const dated = results
+    .map((r) => parseTs(r.oldest_pool_created_at))
+    .filter((t) => t !== null);
+  if (dated.length >= 2) {
+    const earliest = Math.min(...dated);
+    for (const result of results) {
+      result.is_earliest =
+        parseTs(result.oldest_pool_created_at) === earliest;
+    }
+  }
+  const counts = {};
+  for (const result of results) {
+    counts[result.status] = (counts[result.status] || 0) + 1;
+  }
+  return {...base, "count": results.length, "counts": counts, "results": results};
+}
+
+/* ------------------------------------------------------------------ */
 /* cache + rate limit (isolate memory, best-effort)                    */
 /* ------------------------------------------------------------------ */
 
 const verdictCache = new Map(); // mint -> {at, verdict}
 const walletCache = new Map();  // owner -> {at, wallet}
+const compareCache = new Map(); // lowercased query -> {at, compare}
 const rateBuckets = new Map();  // ip -> {tokens, last}
 
 function cacheGet(mint) {
@@ -884,9 +1113,10 @@ function cachePut(mint, verdict) {
   verdictCache.set(mint, {at: Date.now(), verdict});
 }
 
-// Token bucket: RATE_LIMIT_PER_MINUTE checks/minute/IP. Returns 0 when
-// the check may proceed, else seconds to wait for the next token.
-function rateLimitWaitSeconds(ip) {
+// Token bucket: RATE_LIMIT_PER_MINUTE checks/minute/IP. A comparison
+// costs COMPARE_RATE_COST tokens (it fans out to many upstream calls).
+// Returns 0 when the request may proceed, else seconds to wait.
+function rateLimitWaitSeconds(ip, cost = 1) {
   const now = Date.now();
   let bucket = rateBuckets.get(ip);
   if (!bucket) {
@@ -897,11 +1127,11 @@ function rateLimitWaitSeconds(ip) {
   const refill = (now - bucket.last) * RATE_LIMIT_PER_MINUTE / 60_000;
   bucket.tokens = Math.min(RATE_LIMIT_PER_MINUTE, bucket.tokens + refill);
   bucket.last = now;
-  if (bucket.tokens >= 1) {
-    bucket.tokens -= 1;
+  if (bucket.tokens >= cost) {
+    bucket.tokens -= cost;
     return 0;
   }
-  return Math.ceil((1 - bucket.tokens) * 60 / RATE_LIMIT_PER_MINUTE);
+  return Math.ceil((cost - bucket.tokens) * 60 / RATE_LIMIT_PER_MINUTE);
 }
 
 /* ------------------------------------------------------------------ */
@@ -970,6 +1200,49 @@ async function handleCheck(url, request, env) {
   return jsonResponse(result);
 }
 
+async function handleCompare(url, request, env) {
+  const query = (url.searchParams.get("q") || "").trim().replace(/\s+/g, " ");
+  if (query.length < 2 || query.length > 32 || !/[A-Za-z0-9]/.test(query)) {
+    return jsonResponse(
+      {"error": "invalid name: expected 2-32 characters with at " +
+                "least one letter or digit"},
+      400);
+  }
+  const key = (env.COINGECKO_API_KEY || "").trim();
+  if (!key) {
+    return jsonResponse(
+      {"error": "live checks are off: COINGECKO_API_KEY secret is not " +
+                "set on the worker (wrangler secret put " +
+                "COINGECKO_API_KEY). Sample verdicts still work."},
+      503);
+  }
+  const cacheKey = query.toLowerCase();
+  const hit = compareCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < COMPARE_CACHE_TTL_MS) {
+    return jsonResponse(hit.compare);
+  }
+  const wait = rateLimitWaitSeconds(clientIp(request), COMPARE_RATE_COST);
+  if (wait > 0) {
+    return jsonResponse(
+      {"error": "rate limit: too many checks from this IP, " +
+                "try again in a moment."},
+      429, {"Retry-After": String(wait)});
+  }
+  let result;
+  try {
+    result = await compareByName(query, key);
+  } catch (err) {
+    if (err instanceof UpstreamError) {
+      return jsonResponse(
+        {"error": err.message + ". Try again in a moment."}, 502);
+    }
+    throw err;
+  }
+  if (compareCache.size >= 1000) compareCache.clear();
+  compareCache.set(cacheKey, {at: Date.now(), compare: result});
+  return jsonResponse(result);
+}
+
 async function handleWallet(url, request) {
   const owner = (url.searchParams.get("owner") || "").trim();
   if (!MINT_RE.test(owner)) {
@@ -1023,6 +1296,9 @@ export default {
     }
     if (url.pathname === "/api/check") {
       return handleCheck(url, request, env);
+    }
+    if (url.pathname === "/api/compare") {
+      return handleCompare(url, request, env);
     }
     if (url.pathname === "/api/wallet") {
       return handleWallet(url, request);

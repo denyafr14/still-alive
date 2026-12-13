@@ -1,8 +1,8 @@
 # Still Alive? — demo video script (≤ 3 minutes)
 
 Format: screen recording of the checker (or screenshot montage), one
-voiceover track. Target runtime ~2:45. Narration below is ~390 words,
-about 2:40 at a normal speaking pace. Every number is exact and matches
+voiceover track. Target runtime ~2:55. Narration below is ~445 words,
+about 2:55 at a normal speaking pace. Every number is exact and matches
 the product.
 
 Sample mints (also the bundled samples, so this works without a key —
@@ -65,7 +65,7 @@ nine holders. Dead before day seven. When we probed fifteen fresh
 launchpad tokens from that same December 7th cohort, every single one
 already had zero volume."
 
-## 1:55–2:25 — The base rates
+## 1:55–2:20 — The base rates
 
 **On screen:** Scroll to the base-rate panel on the Blip card; then cut
 to the dashboard funnel (329,700 → 494 → ≤241) for a few seconds.
@@ -79,7 +79,20 @@ is unknown, the card says unknown. And if CoinGecko has no record of a
 token at all, that is a verdict too — dead tokens vanish from the
 index."
 
-## 2:25–2:45 — Close
+## 2:20–2:42 — Same name, many bodies
+
+**On screen:** Type "pepe" in the compare box, click Compare. Eight
+cards line up: six alive, two dying. Zoom on the earliest marker and
+one dying card with $147 reserve.
+
+**Narration:**
+"And when a name booms, copycats deploy under it. Type the name and
+every token carrying it lines up side by side. Eight Pepes: six alive,
+two dying, the earliest marked. One dying card claimed millions in
+search liquidity. Its real reserve is a hundred forty-seven dollars.
+The comparison ranks by the real number."
+
+## 2:42–2:58 — Close
 
 **On screen:** Back to the landing page. Input box, sample chips, "Data
 by CoinGecko API" visible. End card with project name and repo URL.
@@ -100,6 +113,11 @@ for the Long Tail hackathon. Try it with any mint you are holding."
   (`set -a; source .env; set +a; python3 server.py`) and pre-warm the
   three mints once so the 60-second cache makes each check instant on
   camera. The bundled samples produce identical cards without a key.
+- Pre-warm the compare query once too ("pepe"): the comparison is
+  cached for five minutes, so it renders instantly on camera. Numbers
+  in that beat were live on 13 Dec 2026 (8 tokens, 6 alive, 2 dying,
+  dying reserve $147); re-check before recording and narrate the
+  rounded version if they drift.
 - Numbers check before recording: 329,700 → 494 → ≤241, ≤ ~0.07%;
   BONK $1.26M / $160,066 / 1,015,297 holders; SI $1,604 / $0 / 4 holders
   / 69 days; Blip $0.30 / $0 / 9 holders / graduated 2026-12-07 / 6.3

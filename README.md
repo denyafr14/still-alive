@@ -72,6 +72,13 @@ gone before day 7.
 
 ![Blip verdict: dead](docs/screenshots/04-verdict-dead-blip.png)
 
+**"pepe" — same name, many bodies.** Eight tokens share the name: six
+alive, two dying, the earliest marked. One dying card claimed millions
+in search liquidity; its real total reserve is $147. The comparison
+ranks by the real number.
+
+![Same-name comparison: pepe](docs/screenshots/06-compare-pepe.png)
+
 ## Run it
 
 The hosted demo checks any mint live: the checker page falls back to a
@@ -172,6 +179,20 @@ ever built, signed, or sent. Jupiter's lite API answers browser
 requests directly (CORS verified 13 Dec 2026), so the page calls it
 from the visitor's browser; decimals come from the public Solana
 RPC (`getTokenSupply`), with Jupiter's token search as fallback.
+
+Same-name comparison handles the other consumer question: when a name
+booms, copycats deploy under it, and the buyer cannot tell which token
+is which. Type a name and the checker lines up the Solana tokens whose
+name or symbol contains it (CoinGecko pool search, deduped by mint,
+at most eight shown), each with the same alive/dying/dead verdict and
+the components side by side: total reserve, 24h volume, age from the
+oldest pool found, origin DEX, holder count and top-10 share, and
+which socials are listed. The earliest of the group is marked. There
+is no invented score and it is not a ranking of what to buy; ranking
+is by total reserve, because pool-level reserve in search results can
+be spoofed (observed 13 Dec 2026: a pool claiming $1.12B reserve for
+a token whose total reserve was $113, which the comparison correctly
+files as dying). Clicking a card opens the full verdict.
 
 ## The survival rule
 
