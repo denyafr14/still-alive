@@ -64,7 +64,7 @@ No dependencies to install — Python 3.11+ standard library only.
 
 ```bash
 git clone https://github.com/denyafr14/still-alive.git
-cd launchpad-survival
+cd still-alive
 
 # Sample mode (no key needed): the checker page renders three bundled
 # real verdicts (BONK alive, a zombie, a Dec 7 launch already dead),
