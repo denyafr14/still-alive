@@ -245,7 +245,16 @@
       '<div class="mint-line"><span class="mint-addr mono" title="' +
         esc(v.mint) + '">' + esc(shortMint(v.mint)) + "</span>" +
       '<button type="button" class="copy-btn" data-copy="' + esc(v.mint) +
-        '">copy</button></div>' +
+        '">copy</button>' +
+      (MINT_RE.test(v.mint || "")
+        ? '<a class="ext-link" target="_blank" rel="noopener noreferrer" ' +
+          'href="https://dexscreener.com/solana/' + esc(v.mint) +
+          '">DexScreener ↗</a>' +
+          '<a class="ext-link" target="_blank" rel="noopener noreferrer" ' +
+          'href="https://solscan.io/token/' + esc(v.mint) +
+          '">Solscan ↗</a>'
+        : "") +
+      "</div>" +
       socialsLine(v.socials) +
       "</div></div>";
 
@@ -541,11 +550,19 @@
     markScrollableTables(document);
   });
 
+  var loadingTimer = null;
   function renderLoading(mint) {
-    cardBox.innerHTML = '<div class="loading-card">Checking ' +
-      '<span class="mono">' + esc(shortMint(mint)) + "</span>…</div>";
+    cardBox.innerHTML = '<div class="loading-card">' +
+      '<span class="loading-text">examining the body…</span> ' +
+      '<span class="mono">' + esc(shortMint(mint)) + "</span></div>";
     section.classList.remove("hidden");
+    clearTimeout(loadingTimer);
+    loadingTimer = setTimeout(function () {
+      var el = cardBox.querySelector(".loading-text");
+      if (el) el.textContent = "still waiting on CoinGecko…";
+    }, 8000);
   }
+  function stopLoadingTimer() { clearTimeout(loadingTimer); }
 
   function setBusy(busy) {
     button.disabled = busy;
@@ -578,15 +595,11 @@
     }
   }
 
-  function liveCheck(mint) {
-    hideNotice();
-    hideFormError();
-    setBusy(true);
-    renderLoading(mint);
-    // Same-origin first: a local server.py run with its own key wins.
-    // Static hosting (404 / network error) or a keyless local server
-    // (503) falls back to the hosted backend, which checks any mint.
-    fetchCheck("", mint)
+  /* Same-origin first: a local server.py run with its own key wins.
+   * Static hosting (404 / network error) or a keyless local server
+   * (503) falls back to the hosted backend, which checks any mint. */
+  function fetchVerdict(mint) {
+    return fetchCheck("", mint)
       .then(function (result) {
         if (isVerdict(result)) return result;
         if (result.status === 404 || result.status === 503) {
@@ -595,8 +608,17 @@
         return result;
       }, function () {
         return fetchCheck(LIVE_BACKEND, mint);
-      })
+      });
+  }
+
+  function liveCheck(mint) {
+    hideNotice();
+    hideFormError();
+    setBusy(true);
+    renderLoading(mint);
+    fetchVerdict(mint)
       .then(function (result) {
+        stopLoadingTimer();
         if (isVerdict(result)) {
           setBusy(false);
           renderVerdict(result.body, "live");
@@ -607,12 +629,154 @@
         checkFailed(mint, message);
       })
       .catch(function () {
+        stopLoadingTimer();
         checkFailed(mint, "Live check unreachable. Try again in a minute.");
       });
   }
 
+  /* ---------- Batch check: one at a time, limit shown up front ---- */
+  var batchToggle = document.getElementById("batch-toggle");
+  var batchBox = document.getElementById("batch-box");
+  var batchInput = document.getElementById("batch-input");
+  var batchButton = document.getElementById("batch-button");
+  var singleRow = document.getElementById("single-row");
+  var batchProgress = document.getElementById("batch-progress");
+  var batchResults = document.getElementById("batch-results");
+  var batchMode = false;
+  var BATCH_MAX = 20;
+  var BATCH_DELAY_MS = 400;
+
+  if (batchToggle) {
+    batchToggle.addEventListener("click", function () {
+      batchMode = !batchMode;
+      batchBox.classList.toggle("hidden", !batchMode);
+      singleRow.classList.toggle("hidden", batchMode);
+      batchToggle.textContent = batchMode
+        ? "Check one mint instead" : "Check several mints at once";
+      (batchMode ? batchInput : input).focus();
+    });
+  }
+
+  function batchRowHtml(v, mode) {
+    var token = v.token || {};
+    var liq = v.liquidity || {};
+    var figs = [];
+    if (liq.total_reserve_in_usd != null) {
+      figs.push("Liquidity " + fmtUsd(liq.total_reserve_in_usd));
+    }
+    if (v.holders && v.holders.count != null) {
+      figs.push("Holders " + fmtInt(v.holders.count));
+    }
+    if (mode === "sample") figs.push("sample");
+    return '<span class="b-name">' +
+      esc(token.name || (v.status === "not-indexed"
+        ? "Unknown token" : "Unnamed token")) + "</span>" +
+      (token.symbol ? '<span class="b-sym">' + esc(token.symbol) +
+        "</span>" : "") +
+      '<span class="b-status">' + esc(v.status_label) + "</span>" +
+      (figs.length ? '<span class="b-figs">' + esc(figs.join(" · ")) +
+        "</span>" : "");
+  }
+
+  function runBatch(mints) {
+    hideNotice();
+    hideFormError();
+    batchResults.innerHTML = "";
+    batchButton.disabled = true;
+    batchButton.textContent = "Checking…";
+    var done = 0;
+    function progress() {
+      batchProgress.textContent = done < mints.length
+        ? "checking " + (done + 1) + "/" + mints.length + "…"
+        : "Checked " + mints.length + " mints. Tap a row for the " +
+          "full verdict.";
+      batchProgress.classList.remove("hidden");
+    }
+    function next(index) {
+      if (index >= mints.length) {
+        batchButton.disabled = false;
+        batchButton.textContent = "Check all";
+        progress();
+        return;
+      }
+      progress();
+      var mint = mints[index];
+      fetchVerdict(mint)
+        .then(function (result) {
+          if (isVerdict(result)) {
+            return { verdict: result.body, mode: "live" };
+          }
+          throw new Error("failed");
+        })
+        .catch(function () {
+          if (samples[mint]) {
+            return { verdict: samples[mint].verdict, mode: "sample",
+                     capturedAt: samples[mint].captured_at };
+          }
+          return null;
+        })
+        .then(function (entry) {
+          done += 1;
+          if (entry) {
+            var rowBtn = document.createElement("button");
+            rowBtn.type = "button";
+            rowBtn.className = "batch-row status-" + entry.verdict.status;
+            rowBtn.innerHTML = batchRowHtml(entry.verdict, entry.mode);
+            rowBtn.addEventListener("click", function () {
+              input.value = mint;
+              renderVerdict(entry.verdict, entry.mode, entry.capturedAt);
+            });
+            batchResults.appendChild(rowBtn);
+          } else {
+            var rowDiv = document.createElement("div");
+            rowDiv.className = "batch-row batch-row-static";
+            rowDiv.innerHTML = '<span class="b-name mono">' +
+              esc(shortMint(mint)) + '</span>' +
+              '<span class="b-status">CHECK FAILED</span>' +
+              '<span class="b-figs">No verdict came back. ' +
+              "Try it on its own in a minute.</span>";
+            batchResults.appendChild(rowDiv);
+          }
+          setTimeout(function () { next(index + 1); }, BATCH_DELAY_MS);
+        });
+    }
+    next(0);
+  }
+
+  function submitBatch() {
+    var lines = batchInput.value.split(/\n+/);
+    var mints = [];
+    var invalid = 0;
+    lines.forEach(function (line) {
+      if (!line.trim()) return;
+      var mint = extractMint(line);
+      if (MINT_RE.test(mint)) {
+        if (mints.indexOf(mint) === -1) mints.push(mint);
+      } else {
+        invalid += 1;
+      }
+    });
+    if (!mints.length) {
+      showFormError("No mint addresses found. One per line.");
+      return;
+    }
+    var notes = [];
+    if (mints.length > BATCH_MAX) {
+      notes.push("Only the first " + BATCH_MAX + " are checked " +
+        "(limit: 20 checks a minute).");
+      mints = mints.slice(0, BATCH_MAX);
+    }
+    if (invalid) {
+      notes.push(invalid + (invalid === 1 ? " line was" : " lines were") +
+        " not a mint address and skipped.");
+    }
+    if (notes.length) showNotice(notes.join(" "));
+    runBatch(mints);
+  }
+
   form.addEventListener("submit", function (event) {
     event.preventDefault();
+    if (batchMode) { submitBatch(); return; }
     var mint = extractMint(input.value);
     if (!MINT_RE.test(mint)) {
       showFormError("Not a Solana mint address (base58, 32–44 characters).");

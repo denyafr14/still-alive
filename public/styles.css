@@ -104,7 +104,7 @@ svg text { font-family: var(--mono); }
 }
 .funnel h3 {
   font-size: 19px; font-weight: 750; font-style: italic;
-  border-bottom: 4px double var(--ink); padding-bottom: 7px;
+  border-bottom: 1px solid var(--ink); padding-bottom: 7px;
 }
 .funnel-bar { display: flex; align-items: center; gap: 12px;
   min-height: 28px; }
@@ -449,4 +449,24 @@ footer .fetched { font-family: var(--type); font-size: 12px;
   .skel { animation: none; }
   .animate-in .bar-fill, .animate-in .funnel-fill { animation: none; }
   .btn:hover { transform: none; }
+}
+
+/* ---------- Sticky jump-nav over the research sections ---------- */
+.jumpnav {
+  position: sticky; top: 112px; z-index: 15;
+  display: flex; gap: 4px 18px; flex-wrap: nowrap; overflow-x: auto;
+  padding: 9px 2px 8px; background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+}
+.jumpnav a {
+  flex: none; font-size: 14.5px; font-style: italic; color: var(--ink-2);
+  text-decoration: none; border-bottom: 1px dotted var(--ink-4);
+  padding-bottom: 1px; white-space: nowrap;
+}
+.jumpnav a:hover { color: var(--ink); border-bottom-color: var(--ink); }
+main section, details.method { scroll-margin-top: 176px; }
+@media (max-width: 900px) {
+  .jumpnav { top: 0; }
+  main section, details.method { scroll-margin-top: 64px; }
 }

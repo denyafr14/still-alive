@@ -25,6 +25,10 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
   color: var(--ink-2);
 }
 .checker-tagline strong { color: var(--ink); font-weight: 700; }
+.checker-note {
+  margin-top: 10px; max-width: 59ch; font-style: italic;
+  font-size: 15px; line-height: 1.5; color: var(--ink-3);
+}
 .margin-note {
   position: absolute; right: 2px; top: 150px; width: 208px;
   font-family: var(--hand); font-size: 23px; line-height: 1.15;
@@ -152,8 +156,8 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
   margin-top: 5px;
 }
 .milestone {
-  font-style: italic; font-size: 18.5px; color: var(--stamp);
-  margin-top: 7px;
+  font-style: italic; font-size: 15.5px; color: var(--ink-2);
+  margin-top: 6px;
 }
 .mint-line { margin-top: 9px; display: flex; align-items: baseline;
   gap: 12px; flex-wrap: wrap; }
@@ -177,7 +181,7 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
 .biggest-pools { margin-top: 34px; max-width: 640px; }
 .checklist h3, .base-rates h3, .biggest-pools h3 {
   font-size: 23px; font-weight: 750; font-style: italic;
-  border-bottom: 4px double var(--ink); padding-bottom: 7px;
+  border-bottom: 1px solid var(--ink); padding-bottom: 7px;
   margin-bottom: 6px;
   font-variation-settings: "opsz" 40, "SOFT" 60, "WONK" 1;
 }
@@ -268,7 +272,7 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
 .copy-obituary-btn:active { transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 rgba(34, 29, 20, 0.22); }
 .verdict-foot {
-  margin-top: 22px; padding-top: 14px; border-top: 4px double var(--ink);
+  margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--ink);
 }
 .check-another {
   display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
@@ -390,3 +394,59 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
 @media (max-width: 760px) {
   .ledger { grid-template-columns: 1fr; }
 }
+
+/* ---------- Outbound links, batch check ---------- */
+.ext-link {
+  font-style: italic; font-size: 14px; color: var(--ink-2);
+  text-decoration: none; border-bottom: 1px dotted var(--ink-4);
+  white-space: nowrap;
+}
+.ext-link:hover { color: var(--ink); border-bottom-color: var(--ink); }
+.batch-toggle-row { margin-top: 12px; }
+.batch-toggle {
+  border: none; background: none; padding: 0; cursor: pointer;
+  font-family: var(--serif); font-style: italic; font-size: 14.5px;
+  color: var(--ink-2); border-bottom: 1px dotted var(--ink-4);
+}
+.batch-toggle:hover { color: var(--ink); border-bottom-color: var(--ink); }
+.batch-input {
+  width: 100%; border: 1.5px dotted var(--ink-3); border-radius: 2px;
+  background: transparent; font-size: 13.5px; line-height: 1.6;
+  color: var(--ink); padding: 10px 12px; resize: vertical;
+}
+.batch-input:focus { outline: none; border: 1.5px solid var(--ink); }
+.batch-actions {
+  margin-top: 12px; display: flex; align-items: center;
+  gap: 10px 16px; flex-wrap: wrap;
+}
+.batch-note { font-style: italic; font-size: 14px; color: var(--ink-3);
+  max-width: 44ch; }
+.batch-progress {
+  margin-top: 18px; max-width: 760px; font-family: var(--type);
+  font-size: 13.5px; color: var(--ink-2);
+}
+.batch-results { margin-top: 14px; max-width: 760px; }
+.batch-row {
+  display: flex; align-items: baseline; gap: 10px 16px; flex-wrap: wrap;
+  width: 100%; text-align: left; cursor: pointer;
+  border: none; border-bottom: 1px solid var(--rule-soft);
+  background: none; padding: 10px 2px; font-family: var(--serif);
+}
+.batch-row:hover { background: var(--card); }
+.batch-row .b-name { font-size: 17px; font-weight: 750; }
+.batch-row .b-sym { font-family: var(--type); font-size: 12.5px;
+  color: var(--ink-3); }
+.batch-row .b-status {
+  font-family: var(--type); font-size: 13px; letter-spacing: 0.05em;
+  margin-left: auto; white-space: nowrap;
+}
+.batch-row.status-alive .b-status { color: var(--alive); }
+.batch-row.status-dying .b-status { color: var(--dying); }
+.batch-row.status-dead .b-status { color: var(--dead); }
+.batch-row.status-not-indexed .b-status { color: var(--gone); }
+.batch-row .b-figs {
+  flex-basis: 100%; font-family: var(--mono); font-size: 13px;
+  color: var(--ink-2);
+}
+.batch-row-static { cursor: default; }
+.batch-row-static:hover { background: none; }

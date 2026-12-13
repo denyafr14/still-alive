@@ -13,8 +13,8 @@
   --card: #FAF4E3;
   --ink: #221D14;
   --ink-2: #4C4636;
-  --ink-3: #7C7460;
-  --ink-4: #A2987F;
+  --ink-3: #66593F;
+  --ink-4: #75684F;
   --rule: #C9B992;
   --rule-soft: #DECFAC;
   --alive: #1E6B3A;
@@ -107,6 +107,11 @@ button { font: inherit; color: inherit; }
   flex: none;
 }
 .attrib .cached-dot.hidden { display: none; }
+.hack-badge {
+  font-family: var(--type); font-size: 11.5px; color: var(--ink-2);
+  border: 1px solid var(--rule); border-radius: 2px;
+  padding: 3px 8px 2px; white-space: nowrap; background: var(--card);
+}
 
 /* Dateline strip under the nameplate, like a newspaper folio line. */
 .dateline {

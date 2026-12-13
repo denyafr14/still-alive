@@ -29,6 +29,7 @@
   </div>
   <p id="state-sentence" class="state-sentence" aria-live="polite">Loading…</p>
   <div class="mast-right">
+    <span class="hack-badge">Built for CoinGecko × Superteam Long Tail</span>
     <a class="nav-link" href="check.html">Still Alive? Check a token →</a>
     <div class="seg" role="group" aria-label="Day">
       <button type="button" data-day="7">Day 7</button>
@@ -64,6 +65,17 @@
 </div>
 
 <main>
+  <nav class="jumpnav" aria-label="Research sections">
+    <a href="#decay-section">Decay</a>
+    <a href="#forward-section">Forward</a>
+    <a href="#cards-section">Cards</a>
+    <a href="#chart-11-section">Bars</a>
+    <a href="#wall-section">Wall</a>
+    <a href="#chart-13-section">Threshold</a>
+    <a href="#table-section">Cohort table</a>
+    <a href="#method">Methodology</a>
+  </nav>
+
   <section class="hero" id="hero" aria-busy="true">
     <div class="skel" style="height:16px;width:280px"></div>
     <div class="skel" style="height:110px;width:420px;margin-top:16px"></div>
@@ -168,7 +180,7 @@
     </div>
     <p class="panel-note" id="table-note"></p>
     <p class="survivors-note" data-survivors-note></p>
-    <details class="method">
+    <details class="method" id="method">
       <summary>Method &amp; caveats ▸</summary>
       <p><strong>Survival rule.</strong> A token/pool survives at day N if (a) a CoinGecko
       record exists at day N (±1 day), <em>and</em> (b) <code>reserve_in_usd</code>

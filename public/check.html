@@ -41,6 +41,7 @@
     <span class="mast-sub">the token obituaries</span>
   </div>
   <div class="mast-right">
+    <span class="hack-badge">Built for CoinGecko × Superteam Long Tail</span>
     <a class="nav-link" href="index.html">Research →</a>
     <span class="attrib"><span class="dot" aria-hidden="true"></span>Data by CoinGecko API</span>
   </div>
@@ -55,18 +56,36 @@
     <h1 class="checker-title">Still <em>Alive?</em></h1>
     <p class="checker-tagline">Most launchpad tokens die within the month.
       Paste a mint and check yours.</p>
+    <p class="checker-note">A live check reads the token now — reserve at
+      or above $1,000 and volume above $0. It is not a day-30 verdict on
+      that token.</p>
     <p class="margin-note" aria-hidden="true">spoiler: it usually isn't</p>
 
     <form id="check-form" class="check-form" autocomplete="off">
       <label class="form-label" for="mint-input">Mint address:</label>
-      <div class="form-row">
+      <div class="form-row" id="single-row">
         <input id="mint-input" class="mint-input mono" type="text"
                placeholder="e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
                spellcheck="false" autocapitalize="off" autocorrect="off"
                inputmode="text" enterkeyhint="search">
         <button id="check-button" class="check-button" type="submit">Check</button>
       </div>
+      <div id="batch-box" class="batch-box hidden">
+        <textarea id="batch-input" class="batch-input mono" rows="6"
+          placeholder="One mint per line. Links containing a mint work too."
+          spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+        <div class="batch-actions">
+          <button id="batch-button" class="check-button" type="submit">Check all</button>
+          <span class="batch-note">Checked one at a time. Limit: 20 checks
+            a minute, so at most 20 mints per batch.</span>
+        </div>
+      </div>
+      <p class="batch-toggle-row">
+        <button type="button" id="batch-toggle" class="batch-toggle">Check several mints at once</button>
+      </p>
     </form>
+    <p id="batch-progress" class="batch-progress hidden" role="status"></p>
+    <div id="batch-results" class="batch-results"></div>
     <p id="form-error" class="form-error hidden" role="alert"></p>
 
     <div class="sample-row">
