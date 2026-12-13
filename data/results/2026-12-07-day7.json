@@ -1,0 +1,385 @@
+{
+  "cohort": "2026-12-07",
+  "day": 7,
+  "generated_at": "2026-12-07T00:58:18.382097+00:00",
+  "status": "censored",
+  "dry_run": false,
+  "evaluation": "live re-check via CoinGecko pool endpoint",
+  "thresholds_usd": [
+    500,
+    1000,
+    5000
+  ],
+  "primary_threshold_usd": 1000,
+  "rule": "survives iff record exists at day N (+/-1d) AND reserve_in_usd >= threshold AND trailing 24h volume > $0; missing record/reserve/volume = failure",
+  "per_launchpad": {
+    "boop-fun": {
+      "n": 0,
+      "evaluated": 0,
+      "censored": 0,
+      "missing": 0,
+      "survived_500": 0,
+      "rate_500": 0.0,
+      "survived_1000": 0,
+      "rate_1000": 0.0,
+      "survived_5000": 0,
+      "rate_5000": 0.0,
+      "wilson_ci_1000": [
+        0.0,
+        0.0
+      ]
+    },
+    "meteora-dbc": {
+      "n": 0,
+      "evaluated": 0,
+      "censored": 53,
+      "missing": 0,
+      "survived_500": 0,
+      "rate_500": 0.0,
+      "survived_1000": 0,
+      "rate_1000": 0.0,
+      "survived_5000": 0,
+      "rate_5000": 0.0,
+      "wilson_ci_1000": [
+        0.0,
+        0.0
+      ]
+    },
+    "pump-fun": {
+      "n": 0,
+      "evaluated": 0,
+      "censored": 0,
+      "missing": 0,
+      "survived_500": 0,
+      "rate_500": 0.0,
+      "survived_1000": 0,
+      "rate_1000": 0.0,
+      "survived_5000": 0,
+      "rate_5000": 0.0,
+      "wilson_ci_1000": [
+        0.0,
+        0.0
+      ]
+    },
+    "raydium-launchlab": {
+      "n": 0,
+      "evaluated": 0,
+      "censored": 6,
+      "missing": 0,
+      "survived_500": 0,
+      "rate_500": 0.0,
+      "survived_1000": 0,
+      "rate_1000": 0.0,
+      "survived_5000": 0,
+      "rate_5000": 0.0,
+      "wilson_ci_1000": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "note": "Boop.fun: ~0 launches (pilot, 4 Dec 2026) \u2014 no cohort. Pump.fun figures are a systematic sample (see snapshot sampling metadata); Raydium LaunchLab and Meteora DBC are full enumerations.",
+  "outcomes": {
+    "boop-fun": [],
+    "meteora-dbc": [
+      {
+        "pool_id": "solana_DPbwgs5f2dUi3tF33HdmabbHxWEpCLEammiAStF42wDA",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_13jGiFt5CopSvJpsBGbXbuo2nQ7q9Wa2KkPikZ4j62XS",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_DfBQ2x9kyMm2gNT515mDYZMzekZbsrDgogKwEkmsEi4k",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_52A1GZzA7tHoeZgLmd8EP27khKswMHFfZ4PHjSjRxfE7",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_2NGuYC2iYoe86rztd7nFT4yyA4oKWfDnHfpUWRFus2C7",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_CY3wHgTWNT2e5Ca1pfeT9NJAaVaWyBBkwR3mzHd6WCJ1",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_8VkTbkTkfFf4Ya4PrTG5Akxn41gF5yNt8gHGnoCBckQD",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_8Tyd5oUi2xjQxCtRVEkuFDHBvwPWBGkhhRPnPbz7ZQ6A",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_HPXgm4FgVoXzux3uAzrmRnnZrhJnZka6SvN8aMvvqMzL",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_TSQYvrEP1qjA2KaU8VCzRJij6ezZiq7jdPGdfQ3789k",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_GaZFoeEF1KMhsnHdLtdxzVibnaA8vh94S4y8rqiRv3oi",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_EmLGtLBdWcTviNKxshKVdi43AVuyZwhViNbTQk3r3p6V",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_7nsSWofpyr37mzGCRt7x42jyaogeRGH7T7XozzDYtQsW",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_JHEwzscv26bi2k4PtSRzNSvw1w1hjtzj23NrpG9Rwpi",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_CwKrroeZ8BT4Uhaz2YcxXBkQbGtNqfrBbkHQ7tdzsNoP",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_A9JLkDDqDMctz8gJprpoPiEvTjgw4FoKqDuMv7yd2xDG",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_DYaspY3ZXr4ndwA9TsZVf2gPjXctQwQ2H5sWYzghhcnY",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_J5jXgP87u8hhCEMR5H3zPtmWjuurRSiVUboudofhqRXd",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_F377YTbrPEkvR5sxEtmQecUegHzgyaqTfdx7JLCkukJr",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_DTSjviHBDjP4H4SnvnjxZZZ9kSbkWcaetupTzZ4ajaEC",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_GQt3FQYZW4cf93FET1tauoH17bYLVQkgSPFVfx6UvfJN",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_2XFnrukYUvx3r6b6BVgVKDwCsAdLbNuF71qcsD19atXc",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_J1xvVyKHcLanGHqLPhDTujCDz4bEzXPfo34WStbbZ5Es",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_AYSFDtvFXRBiKHYYnnHZMgQ8eqWwzxW4mMkAhNsQxFkW",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_BVuWpnux3ExQgC7fJJJmDAyoBMrbMFUeozLNMZwzGL41",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_4z3PofmKjL8kTWCcFNhZzKGG675YbPAazNPYmKrJ6tJp",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_4HWGDWxrPApjTc8PEyBCvc283bRXAHcK9QkRs53XToWr",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_DckDhzkeKumQZKCYhY33gT86o9mH6fPFy76mGZv86eoF",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_9uKaKmetMAY6nErRZ1SFpP4nQQBy8VtcAfz5jF5P3k9z",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_5nsHgvtLMcEmNy1oRQDVx5joDJEK6ZNvLqry1iicwqhX",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_94sfKt4dJXmimqce4XCen64kRmMP3Ye4fpBjLLfddy5P",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_5i1hgQpbqdCyhozSXRTAxvA9FejXhZxZAgQ8M56KiLnh",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_BCLSFqKsB5tBBy9S6qnsLKXMzWnu578zGnZRcMXBLnk6",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_8v83kLvDhsUW9GkjFKarAbQ2WGVjWrH8bhwj5RQR8yAW",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_31xG3yDmeQpn8jB5sKWYwzHgKZL5E98dzrruwQijLHhQ",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_BHqSH2v85Xxt79dGzbnZax416AUWib8xZ2BHofkh8W8K",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_3DyiRYWqWt6tjLjd5yBE2MwuG3DzdbSPM2M4gVSeZ3gD",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_DnCVcrY1UsPvmhh2vdJ6vSGNXLyjHdR2dew4pxiebdUd",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_4vH5PDomcsrGxVLJZow2KHbwZKUn8TnBs5jUJsAszpCi",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_UCFMaRvY7qyJFppDzdoiKurzr8nMT5uBd8QrjScBjKr",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_GxX4GWQV15U34MCwbBW9Vv9gZzxR4SK8gpDoeHwEJoV8",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_77vqkiwSumrrvQvf9EqU6EKZf4EfeQeEdijANhQDjzQz",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_FtM2GMDtNnbyFUnJMPD2Sk8WKrE3cdC85pzRN3azesSk",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_BLkTib3KyoF1PvJ5dB3bEbRS7rCSXGFe48nzS9FLVJyB",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_EzojSmynm97HvXLdBaamXCkUKCWW6MuoCQikD9PzHvNU",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_5KGBVHuk7J7svpGUYP7kPiYvkBDPZihGqB2UAnzPGSdx",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_9u1Urjyg9oBPHMcQ9xioKZfnXHtYQfMNcxZyNxDh2Qce",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_G7wQdaPh9rFe4wagcMo4YV15qKxegDf7m5v9xawAyNgY",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_9Q9ToEDufNiqamf8FyFAAWR1ZZjj6hRyGrXeK6nAyD2P",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_FhCxTfYruTYBhA6TGWK6UHBGJRTRbMkPHLhpLqteV1SR",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_8ViGbAxsk9fofZvLsLMaqqj9EDLkQn4Yi4SiQwq5xteS",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_FcWTagAeNSkG9w1EoGKjaDXZj9x9azBZh6JhGmPe6hKf",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_HbiebNDEkWsb6V3YTd6PB3mLmNMXLgdo4ZdHTeWUBhT2",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      }
+    ],
+    "pump-fun": [],
+    "raydium-launchlab": [
+      {
+        "pool_id": "solana_HDJdxZAmUatjvnMtDYRY8YEdzHTPmb2qNn2BhJHAc5BT",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_GUXymHPMEXq32G7wv478xahhHXkk3uv5JuqZTNjdhvej",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_AN9AFZz7S5pwh4CpxfoqpGL6UPkC8XvWNgxNkSCsbKgK",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_7K6x7NZ5P22rUgKHCz8u7MkZEqG9wG7kdtEkSGcpVEXU",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_9oECBqkUpGeZkdn34xjQrV3FVW3QptuzT4H4vGxjesiY",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      },
+      {
+        "pool_id": "solana_3upjLiWkCfmMRrvsUezfQLjh12ftgyyRPxdnTUKFFryd",
+        "status": "censored",
+        "reason": "day-N not reached yet"
+      }
+    ]
+  }
+}

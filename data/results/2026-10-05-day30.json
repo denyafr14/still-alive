@@ -1,0 +1,785 @@
+{
+  "cohort": "2026-10-05",
+  "day": 30,
+  "generated_at": "2026-12-04T00:27:04.273569+00:00",
+  "status": "matured",
+  "dry_run": false,
+  "evaluation": "live re-check via CoinGecko pool endpoint",
+  "thresholds_usd": [
+    500,
+    1000,
+    5000
+  ],
+  "primary_threshold_usd": 1000,
+  "rule": "survives iff record exists at day N (+/-1d) AND reserve_in_usd >= threshold AND trailing 24h volume > $0; missing record/reserve/volume = failure",
+  "per_launchpad": {
+    "boop-fun": {
+      "n": 0,
+      "evaluated": 0,
+      "censored": 0,
+      "missing": 0,
+      "survived_500": 0,
+      "rate_500": 0.0,
+      "survived_1000": 0,
+      "rate_1000": 0.0,
+      "survived_5000": 0,
+      "rate_5000": 0.0,
+      "wilson_ci_1000": [
+        0.0,
+        0.0
+      ]
+    },
+    "meteora-dbc": {
+      "n": 44,
+      "evaluated": 44,
+      "censored": 0,
+      "missing": 0,
+      "survived_500": 15,
+      "rate_500": 0.3409,
+      "survived_1000": 15,
+      "rate_1000": 0.3409,
+      "survived_5000": 2,
+      "rate_5000": 0.0455,
+      "wilson_ci_1000": [
+        0.2188,
+        0.4886
+      ]
+    },
+    "pump-fun": {
+      "n": 6,
+      "evaluated": 6,
+      "censored": 0,
+      "missing": 0,
+      "survived_500": 3,
+      "rate_500": 0.5,
+      "survived_1000": 3,
+      "rate_1000": 0.5,
+      "survived_5000": 0,
+      "rate_5000": 0.0,
+      "wilson_ci_1000": [
+        0.1876,
+        0.8124
+      ]
+    },
+    "raydium-launchlab": {
+      "n": 13,
+      "evaluated": 13,
+      "censored": 0,
+      "missing": 0,
+      "survived_500": 7,
+      "rate_500": 0.5385,
+      "survived_1000": 7,
+      "rate_1000": 0.5385,
+      "survived_5000": 2,
+      "rate_5000": 0.1538,
+      "wilson_ci_1000": [
+        0.2914,
+        0.7679
+      ]
+    }
+  },
+  "note": "Boop.fun: ~0 launches (pilot, 4 Dec 2026) \u2014 no cohort. Pump.fun figures are a systematic sample (see snapshot sampling metadata); Raydium LaunchLab and Meteora DBC are full enumerations. CAVEAT: retrospective cohorts are survivors-only (see caveat field); do not quote rates as cohort survival.",
+  "outcomes": {
+    "boop-fun": [],
+    "meteora-dbc": [
+      {
+        "pool_id": "solana_BGtNW2rQ6HSAFxQAJZaxWtTYiYN1YdcUA1ZdVYR14GaK",
+        "status": "evaluated",
+        "reserve_in_usd": 2527.9729,
+        "volume_h24_usd": 60.9545188231,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_G4f7JDnLqCChCXtwpWDE6v2Xa69C1BQAP8AyBQ6HQSz2",
+        "status": "evaluated",
+        "reserve_in_usd": 2096.9317,
+        "volume_h24_usd": 92.7225863162,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_HnepEEg5PomrvdprgCBQ4kKrDi17j98wsEQJBRtHNiRA",
+        "status": "evaluated",
+        "reserve_in_usd": 2042.1396,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_5dTbPmqQfR7ouZu9xXy7unedcCn1i1UnCKdHpFPYK2eg",
+        "status": "evaluated",
+        "reserve_in_usd": 1468.5023,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_8HATcX4wAEhmUJakiQFRumSTVtFo9vDJKHKHqDgWMuhb",
+        "status": "evaluated",
+        "reserve_in_usd": 1918.3627,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_3LPQhEq4jkiVSixKdLRuUXDrHoxwCpiomVeHs4xU4RbS",
+        "status": "evaluated",
+        "reserve_in_usd": 1416.237,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_4XaZRvFyQSqM5UuVz7QwsLNbu4N6C1MGMPTziiXTnmXW",
+        "status": "evaluated",
+        "reserve_in_usd": 2067.5916,
+        "volume_h24_usd": 64.4492802519,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_DJrCyfYmoTSBBTXQDSByLdARpZhq338q7Nsq9UP4Peny",
+        "status": "evaluated",
+        "reserve_in_usd": 332.4701,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_87ccCRaAfiWzUagDCnDv65yRUmRZN1SUf8s44RSRKpNv",
+        "status": "evaluated",
+        "reserve_in_usd": 1895.2133,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_482pQ61daxk7Wa4RgQYrHiBSF249FjppWzLPiRynYZLJ",
+        "status": "evaluated",
+        "reserve_in_usd": 2243.8865,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_4y56h1tEqv6rVm2HduqoJDLHFCQhLFuxsHwJjBL2r8ow",
+        "status": "evaluated",
+        "reserve_in_usd": 3638.4168,
+        "volume_h24_usd": 9.125427071,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_GgD9HoVCrqxosDXMUDFjo8rAcBqth8etCVGdKbboWMqd",
+        "status": "evaluated",
+        "reserve_in_usd": 1432.6898,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_5RUkBoLyqR39LasBzr3BjQit1yDJpiCaQPeahabidokE",
+        "status": "evaluated",
+        "reserve_in_usd": 2126.6732,
+        "volume_h24_usd": 50.8717805102,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_4XV1rfpPezDmsCBtNgnGeHnXWV4B6EKHpyeDBapXZEP4",
+        "status": "evaluated",
+        "reserve_in_usd": 2496.8633,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_Eh4LezJGgk8uX9MudZGb5gM6UiX3c3FYQzUBU5q29gWu",
+        "status": "evaluated",
+        "reserve_in_usd": 319.3992,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_GidjXmAdjZarY5wGYnCSxGZXPn9KMbmAeyGCqXQUSzSx",
+        "status": "evaluated",
+        "reserve_in_usd": 1895.2488,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_8YByst9iDQUt7HqKbUaR8qEY8nmrTvg6Nbc3phyUem96",
+        "status": "evaluated",
+        "reserve_in_usd": 1883.2663,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_GjaYs7fpL7ddJ1tJNJetE7xBG4t8y4SbLUe8MYiJDJar",
+        "status": "evaluated",
+        "reserve_in_usd": 1883.7943,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_9RMrGa7gn9qcz2radft2k9m3zneKE7GGABER3RCjjNUZ",
+        "status": "evaluated",
+        "reserve_in_usd": 3139.9552,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_5hB6frmhfoRdqpKZWF21hExjX93pRqGrH59JSR35SCbx",
+        "status": "evaluated",
+        "reserve_in_usd": 392.7061,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_H1grz7dMpoUVZ7bd2vXJ69GHCqnzDtJShpbGib9f7LBQ",
+        "status": "evaluated",
+        "reserve_in_usd": 3248.5809,
+        "volume_h24_usd": 8.1484695144,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_5f1ez6TzADA2MjKJ5NNoNXcVQo4VzMzec936Fe1QeRvZ",
+        "status": "evaluated",
+        "reserve_in_usd": 3096.716,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_4Sghc5JrdD7GUvGFVcj6LBxeqWafsMZsFG7qZyNgXvzT",
+        "status": "evaluated",
+        "reserve_in_usd": 1944.4037,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_3gCoG4hSRBpmowftwh1hWXLqPYNd9N1Mk9scevqqmnHC",
+        "status": "evaluated",
+        "reserve_in_usd": 2751.5834,
+        "volume_h24_usd": 28.6152929038,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_DAnK7UJwucGXXbZUTZAUYZDBJ5cfwG6xgwmpzvJXH7y1",
+        "status": "evaluated",
+        "reserve_in_usd": 3912.5908,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_4AJgh7Ps7HwbQKsmMwRAhKNqUncL1MrNSK9Wnzu5MdPq",
+        "status": "evaluated",
+        "reserve_in_usd": 1899.2993,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_9SH71A3SGVnBHw6gFg85DeoFqEpFhyhBfuLxscQv7BhP",
+        "status": "evaluated",
+        "reserve_in_usd": 1837.2099,
+        "volume_h24_usd": 0.6323032696,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_81n3MnPVmqV5DzDY9b8GJeX6oe5YZrZrZD1zo6EtJp2H",
+        "status": "evaluated",
+        "reserve_in_usd": 231.4358,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_BpYoKpXwvM4gvD1VxenZAZ9vzV9QWdqZWKXm8DW3dPPU",
+        "status": "evaluated",
+        "reserve_in_usd": 338.4176,
+        "volume_h24_usd": 0.0435962338,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_CAfqxMHTZc4YHdApxgxbMbUpV6U8CTKo8uoixa92DcaS",
+        "status": "evaluated",
+        "reserve_in_usd": 9893.2129,
+        "volume_h24_usd": 26.8595322838,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": true
+        }
+      },
+      {
+        "pool_id": "solana_HDDyLMBnKwgicT9qVSt1xBCNQvAKY3i2oMRa1Gz9gmtJ",
+        "status": "evaluated",
+        "reserve_in_usd": 2282.4552,
+        "volume_h24_usd": 4.7182864521,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_3QVpRAcvAYYfGtp4H5nFs4ACcSbujCHCT3ShSZwKeAcP",
+        "status": "evaluated",
+        "reserve_in_usd": 3149.8363,
+        "volume_h24_usd": 16.6389767494,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_FYY8TXULMLEJihWFWkrMaC32iYxe9ZgRwPL3q6A2FftC",
+        "status": "evaluated",
+        "reserve_in_usd": 21.4004,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_h9ADXs7tvG6WEZqqgVaA2gx4qbBX7XRtdF3BALUS6x4",
+        "status": "evaluated",
+        "reserve_in_usd": 2046.4252,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_5kVDZ86kqh72iP11dHwiyMgpUSYeGcHKHhwunS719qPB",
+        "status": "evaluated",
+        "reserve_in_usd": 3061.3446,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_2bJkYJTBNewLm8U6HzVaZCnPNbVaq2Y7cV8oXd3HFFLZ",
+        "status": "evaluated",
+        "reserve_in_usd": 8791.4214,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_AeAgp52j3mLTm6pkzTDdaF5qA7Bkp2kxMWik6Z5kfpWc",
+        "status": "evaluated",
+        "reserve_in_usd": 2189.3756,
+        "volume_h24_usd": 2.7375403683,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_Bht2py3CDiGuNwjdaVRX8ryi2GScveWxU48ZSfB4tMaR",
+        "status": "evaluated",
+        "reserve_in_usd": 4381.0449,
+        "volume_h24_usd": 544.7483088761,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_8jE3aPHwxVbbfzBULF7ta24AQR8CjYz1LL5tiG7Kaktm",
+        "status": "evaluated",
+        "reserve_in_usd": 815.774,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_fYCgS7cmstxgiNzHS7EeReb7W6eiZmgqTNtLJN1sSY3",
+        "status": "evaluated",
+        "reserve_in_usd": 2369.2598,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_9mCg8Bq5y6eJGc1SwwyVjA7rpbPAtDgRDSQcc19pVxh6",
+        "status": "evaluated",
+        "reserve_in_usd": 13414.2351,
+        "volume_h24_usd": 281.1126882765,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": true
+        }
+      },
+      {
+        "pool_id": "solana_EXRdtsWN9CFKv7sE4NgN8VTnYFwyGbKBjKjvXzzZiNCc",
+        "status": "evaluated",
+        "reserve_in_usd": 3103.8896,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_GFG7SEhhq75z42uM8bp2P7T797EvNeZwRP1wcBVCBoGA",
+        "status": "evaluated",
+        "reserve_in_usd": 3275.787,
+        "volume_h24_usd": 303.3026660457,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_HPFkQzwYEzkz8EW1a6ZYnsAtDYPpY5UXjNmdaRs1wFYD",
+        "status": "evaluated",
+        "reserve_in_usd": 3430.5119,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      }
+    ],
+    "pump-fun": [
+      {
+        "pool_id": "solana_3qTC71amLh3z4VESnCazazhUhGsphyKR8vbE4nwozSjj",
+        "status": "evaluated",
+        "reserve_in_usd": 1941.7634,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_5j2vegSoeZTzftEZe8DvFnxcL1ho7JQkzX9HtcP6kmt7",
+        "status": "evaluated",
+        "reserve_in_usd": 1533.8983,
+        "volume_h24_usd": 2.5665570993,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_8ZN8rNRuZNdLrmFAHdQR3NwXMmtKoNgTTq8mZoABb4EU",
+        "status": "evaluated",
+        "reserve_in_usd": 1494.0499,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_C53qcB55oBUSZ4ABtVxBakuR41EJbxxAg74oWZSch1qq",
+        "status": "evaluated",
+        "reserve_in_usd": 1625.3049,
+        "volume_h24_usd": 1101.8936856193,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_DqfPowFxo4WeMFqQckSbeaHJt962rQbEgXQDCmqLZRLy",
+        "status": "evaluated",
+        "reserve_in_usd": 1592.9928,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_2dYGesXvq8kdW58T3aZCt64F1SpHk3eEyQDwvQt2UGPC",
+        "status": "evaluated",
+        "reserve_in_usd": 1648.5521,
+        "volume_h24_usd": 505.6019150489,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      }
+    ],
+    "raydium-launchlab": [
+      {
+        "pool_id": "solana_4UZQR35amgARD3GUh2genh4GL55ksaz1jo9G9DMpv7sU",
+        "status": "evaluated",
+        "reserve_in_usd": 1289.1441,
+        "volume_h24_usd": 10.5454823105,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_CWC7n3J9J7yaS1voG4oXhBHEQc8eS83hc3NKiBXQgTMq",
+        "status": "evaluated",
+        "reserve_in_usd": 2371.2107,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_36qzqaQFtUhzCvbcBdudy1eeS8mecQWDm9rfU2iTTNEA",
+        "status": "evaluated",
+        "reserve_in_usd": 2255.6853,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_6aaaKSbRGXfAGHULWrJLXGFherzQnRVPgbtnC9ccCaJc",
+        "status": "evaluated",
+        "reserve_in_usd": 6557.5222,
+        "volume_h24_usd": 94.7815439139,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": true
+        }
+      },
+      {
+        "pool_id": "solana_mrdZL2doxnENZUXMEPTRfX76jX3pAdiEHaUXDnwXKYn",
+        "status": "evaluated",
+        "reserve_in_usd": 2232.8406,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_EKYT8tDTASijNpqMgzpgNbaSd4hL1PchWZvQHMjcPihV",
+        "status": "evaluated",
+        "reserve_in_usd": 2355.03,
+        "volume_h24_usd": 6.6431388843,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_Ayqk1FjC1TYHEBp1RdCitHJZmpTrsv2mDJWutJBtLDSv",
+        "status": "evaluated",
+        "reserve_in_usd": 1891.4465,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_zzELGHgYc4rsxKihfggbjTDPsHYKKxmzDEhUTWeL4Tg",
+        "status": "evaluated",
+        "reserve_in_usd": 2365.31,
+        "volume_h24_usd": 19.1667019774,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_EBPWjch4DPaDuCEsmrsXKxseKck8spnKQ4ahpv4hn3WR",
+        "status": "evaluated",
+        "reserve_in_usd": 1919.3565,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_Ewm3UR11qZ6VoKLFx3xQy2NSKquCC4i9UyroHDuPooMA",
+        "status": "evaluated",
+        "reserve_in_usd": 4920.4637,
+        "volume_h24_usd": 0.0,
+        "survived_by_threshold": {
+          "500": false,
+          "1000": false,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_Hie7dXmNde6SV15vHR8yCkcqACEpPcdDCQ3RGcHfaH2H",
+        "status": "evaluated",
+        "reserve_in_usd": 8133.3524,
+        "volume_h24_usd": 97.529726741,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": true
+        }
+      },
+      {
+        "pool_id": "solana_GSjyjGzqwUhfrz4NJnEcSRWMyn3ZPRZDauKPjkNQzVaE",
+        "status": "evaluated",
+        "reserve_in_usd": 4469.6062,
+        "volume_h24_usd": 15.4552781495,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      },
+      {
+        "pool_id": "solana_HZ8A6iaujUxRuAMGAyfx1pn6LCSoAZPDrPwXJQvuHRo6",
+        "status": "evaluated",
+        "reserve_in_usd": 2305.2812,
+        "volume_h24_usd": 23.3007269908,
+        "survived_by_threshold": {
+          "500": true,
+          "1000": true,
+          "5000": false
+        }
+      }
+    ]
+  },
+  "caveat": "SURVIVORS-ONLY: the megafilter is a live index and dead pools vanish from it. At collection time (4 Dec 2026) only ~0.1-0.4% of the Oct 5-12 launches were still indexed (meteora-dbc 44 of ~13,700 launched; pump-fun ~2.6/hour in time slices vs ~1,860/hour launched; raydium-launchlab 13 of ~3,000 launched). The rates in per_launchpad are the share of STILL-INDEXED pools passing the rule, NOT cohort survival. Honest day-30 upper bound: indexed fraction x pass rate, order ~0.1%. See README methodology and ~/workspace/long-tail/DECAY.md."
+}

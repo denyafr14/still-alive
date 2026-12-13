@@ -1,192 +1,261 @@
-# Launchpad Survival
+# Still Alive?
 
-**How many Solana tokens still have real liquidity after 7 and 30 days, by launchpad?**
+**Paste a Solana token. Get its survival verdict.**
 
-A live dashboard for the Long Tail hackathon (CoinGecko API × Superteam Earn,
-Analytics track). It tracks weekly cohorts of newly launched Solana tokens from
-four launchpads — Pump.fun, Raydium LaunchLab, Meteora DBC, Boop.fun — and
-reports what share still has real liquidity at day 7 and day 30.
+Most tokens launched on Solana launchpads are dead within days — but nothing
+tells a normal person that before they buy. Still Alive? does: paste any
+Solana token mint address and you get one plain-language verdict card —
+**ALIVE**, **DYING**, **DEAD**, or **NOT INDEXED** — with the reasons shown
+as a checklist of real values, and the measured odds behind it.
+
+Built for the Long Tail hackathon (CoinGecko API × Superteam Earn,
+Consumer Apps track), 1–15 December 2026.
 
 Data by CoinGecko API.
 
-## Quick start
+![Still Alive? landing page](docs/screenshots/01-landing.png)
+
+## What it does
+
+Enter a mint, get a verdict in seconds:
+
+- **The verdict** — alive, dying (liquidity parked, nobody trading: a
+  zombie), dead, or not indexed at all. "Not indexed" is a verdict, not an
+  error: the CoinGecko index is live and dead tokens vanish from it, so
+  absence is itself the answer.
+- **Where it came from** — launchpad origin (Pump.fun, Meteora DBC,
+  Raydium LaunchLab, Boop.fun) or plain DEX, age of its oldest indexed
+  pool, and graduation state if it launched on a bonding curve.
+- **The numbers** — liquidity (total reserve), 24h volume, price, market
+  cap, holder count.
+- **A transparent checklist**, each item showing the actual value: still
+  indexed, liquidity ≥ $1,000, 24h volume > $0, mint authority renounced,
+  freeze authority renounced, honeypot flag, developer holding, top-10
+  holder concentration. No black-box score. (The GT score shown on the
+  card is CoinGecko's own, labelled as theirs.)
+- **The base rates** — what usually happens to tokens like this, measured
+  by the cohort research below: of ~329,700 launchpad tokens launched
+  Oct 5–12, 2026, ~494 were still indexed at day 30 and at most ~241
+  still had real liquidity — **≤ ~0.07%**.
+
+Three real verdicts, captured live on 13 Dec 2026:
+
+**BONK — ALIVE.** Survived day 30 and far beyond: $1.26M liquidity,
+$160,066 traded in 24h, over a million holders.
+
+![BONK verdict: alive](docs/screenshots/02-verdict-alive-bonk.png)
+
+**Shiba Intelligence (SI) — DYING.** A Pump.fun token 69 days old with
+$1,604 of liquidity still parked — and $0 traded in 24h. Four holders;
+the top 10 wallets hold 100%. The money is there, nobody is trading:
+zombie liquidity.
+
+![Zombie verdict: dying](docs/screenshots/03-verdict-dying-zombie.png)
+
+**Blip — DEAD.** Launched on Meteora DBC, graduated on 7 Dec 2026, and
+6.3 days later its liquidity is $0.30 with $0 traded. Liquidity already
+gone before day 7.
+
+![Blip verdict: dead](docs/screenshots/04-verdict-dead-blip.png)
+
+## Run it
+
+No dependencies to install — Python 3.11+ standard library only.
 
 ```bash
-# 1. No dependencies to install — Python 3.11+ standard library only.
-python3 --version
+git clone <this repo>
+cd launchpad-survival
 
-# 2. View the dashboard with the labeled pilot sample (no key needed):
+# Sample mode (no key needed): the checker page renders three bundled
+# real verdicts (BONK alive, a zombie, a Dec 7 launch already dead),
+# labelled with their capture time.
 python3 server.py
-# open http://127.0.0.1:8000/
+# open http://127.0.0.1:8000/check.html
 
-# 3. To collect real data, add your key (never commit it):
-cp .env.example .env   # put your CoinGecko API key in .env
+# Live checks: add your own CoinGecko API key. It is read from the
+# environment only, stays server-side, and is never logged or returned.
+cp .env.example .env   # put your key in .env (never commit .env)
 set -a; source .env; set +a
-
-# 4. Collect one weekly cohort, then evaluate it at day 30:
-python3 collector.py --cohort 2026-10-05 --dex all
-python3 checker.py --cohort 2026-10-05 --day 30
-
-# 5. Refresh the dashboard — real results replace the pilot sample.
+python3 server.py
+# open http://127.0.0.1:8000/check.html and paste any Solana mint
 ```
 
-## How it works
+The cohort dashboard that backs the base rates is at
+`http://127.0.0.1:8000/` (same server). It serves local cached results
+and needs no key.
 
-```
-collector.py  ──► data/snapshots/<date>/<dex>-<cohort>.json   (daily forward snapshots)
-checker.py    ──► data/results/<cohort>-day<7|30>.json        (survival evaluation)
-server.py     ──► public/ dashboard + /api/*                  (local cached data only)
-```
+## How Coingecko API is used
 
-- **collector.py** pages the CoinGecko megafilter endpoint
-  (`/onchain/pools/megafilter`, Solana network, one dex at a time, sorted by
-  pool creation time) and records every pool created inside one weekly cohort.
-  It retries HTTP 429 with exponential backoff and logs the number of API
-  calls used.
-- **checker.py** re-queries every sampled pool at day N via the pool endpoint
-  (`/onchain/networks/solana/pools/{address}`) and applies the survival rule.
-- **server.py** is a stdlib `http.server` that serves the dashboard and the
-  cached JSON results. It **never calls CoinGecko and never touches the API
-  key** — the key is only used by the collector/checker, from the
-  `COINGECKO_API_KEY` environment variable.
+CoinGecko's onchain API is the entire data source — without it there is
+no product. The checker calls three endpoints per mint, server-side
+(the API sends no CORS headers and the key must never reach the browser),
+via `GET /api/check?mint=<mint>` on `server.py`, with a 60-second
+per-mint cache:
 
-## Role of the CoinGecko API
+- `GET /onchain/networks/solana/tokens/{mint}` — name, symbol, price,
+  FDV/market cap, total reserve, 24h volume, launchpad graduation
+  details;
+- `GET /onchain/networks/solana/tokens/{mint}/pools` — pools with
+  creation times, reserves, volumes, and dex ids (origin, age, main
+  pool);
+- `GET /onchain/networks/solana/tokens/{mint}/info` — GT score, holder
+  count and concentration, mint/freeze authority, honeypot flag,
+  developer holding.
 
-CoinGecko's onchain API is the entire data source: pool creation times,
-reserve (liquidity) in USD, trailing 24h volume, transaction counts, and
-unique traders all come from it. Without it there is no study — the
-dashboard is a presentation and evaluation layer over CoinGecko data.
+The cohort research behind the base rates uses two more:
+
+- `GET /onchain/pools/megafilter` (Solana network, one dex at a time,
+  sorted by pool creation time) — enumerates every pool created inside a
+  weekly launch cohort (`collector.py`);
+- `GET /onchain/networks/solana/pools/{address}` — re-checks each sampled
+  pool at day 7 / day 30 (`checker.py`).
+
 Every screen that shows data carries the text "Data by CoinGecko API".
 
-## How it uses Solana
+## How Solana is used
 
-The study is Solana-native: every query is filtered to the Solana network,
-the launchpads are Solana token launchpads (Pump.fun, Raydium LaunchLab,
-Meteora DBC, Boop.fun), and the unit of analysis is a Solana token mint
-tracked through its liquidity pool. Pool addresses and base mints are
-Solana addresses, stored in every snapshot.
+The product is Solana-native end to end. The input is a Solana mint
+address; every query is scoped to the Solana network; origin detection
+recognises the Solana launchpads (Pump.fun, Meteora DBC, Raydium
+LaunchLab, Boop.fun) versus plain DEXes; graduation state comes from the
+launchpad bonding-curve lifecycle; mint/freeze authority and holder
+concentration are Solana token properties. The base rates the verdict is
+judged against were measured on Solana launchpad cohorts.
 
 ## The survival rule
 
-A token/pool **survives at day N** if and only if:
+One rule, used by the checker and the research alike. A token is
+**alive** if and only if:
 
-1. a CoinGecko record exists at day N (±1 day), **and**
-2. `reserve_in_usd >= threshold`, **and**
+1. a CoinGecko record exists for it (still indexed), **and**
+2. total reserve (liquidity) ≥ $1,000, **and**
 3. trailing 24h volume > $0.
 
-Missing record, missing reserve, or missing volume counts as a **failure**,
-not as unknown. The dashboard reports the rule at three reserve thresholds
-($500 / $1,000 / $5,000) so you can see how sensitive the answer is to the
-liquidity floor, and stores per-pool trade counts for robustness checks
-against thin or wash liquidity. Rates are reported with Wilson 95%
-confidence intervals.
+Below that: **dying** if it is indexed with $100–$1,000 reserve, or with
+reserve parked but $0 volume (zombie liquidity); **dead** under $100;
+**not indexed** if CoinGecko has no record. Missing reserve or volume
+counts as failure, never as unknown. The research reports the rule at
+three thresholds ($500 / $1,000 / $5,000) with Wilson 95% confidence
+intervals so the sensitivity to the liquidity floor is visible.
 
-## Cohorts, sampling, and censoring
+### Honesty caveats
 
-- **Cohorts are weekly** (Monday start). October 1–31, 2026 cohorts were
-  collected retrospectively and are **survivors-only** (see the index-decay
-  section above): their rates are shares of still-indexed pools, not cohort
-  survival. December 2026 cohorts are forward cohorts, snapshotted daily
-  from launch; they are live day-7 only and are labelled **censored** for
-  day-30.
-- **Pump.fun launches ~31 pools/minute (~313k/week, measured 4 Dec 2026)**,
-  so its weekly cohorts are a **systematic sample of ~1,500 pools** — full
-  enumeration would be ~15,600 API pages per week and is deliberately not
-  attempted. Raydium LaunchLab (~3k/week) and Meteora DBC (~13.7k/week) are
-  **fully enumerated**. Boop.fun had **0 launches in the 7 days before the
-  pilot** and only 3 pools total in the index (newest created 2 May 2025),
-  so it is reported as ~0 launches with no cohort.
-- **Stage is tracked per pool** (bonding-curve vs. graduated), and results
-  are split into all-launch vs. graduated-only once graduated cohorts exist.
-- **Censoring is explicit:** a pool whose day-N date has not arrived yet is
-  censored — excluded from N, never counted as failed.
-- **Survivorship bias is the central trap:** a present-day pool listing only
-  shows pools that still exist, so dead pools vanish and naive survival
-  rates are biased upward. This study snapshots the created-pool list daily
-  going forward; a pool ID missing at re-check counts as a failure.
-  Historical October cohorts are therefore **upper bounds**, not exact rates.
-- **Measured 4 Dec 2026 — the index itself decays (see `../DECAY.md`):**
-  indexed pools/hour vs age: Meteora DBC ~74/h at 0–24h, ~9/h at 7–14d,
-  ~0.3/h at 30–37d; Pump.fun ~1,374/h at 0–24h, ~2,100/h at 7–14d,
-  ~8.7/h at 30–37d; Raydium LaunchLab ~19/h, ~3.4/h, ~0.5/h. The Oct 5–12
-  cohort snapshot (4 Dec) found only Meteora 44 pools (of ~13,700 launched),
-  Pump.fun ~2.6/h in time slices (of ~1,860/h launched), Raydium 13 (of
-  ~3,000 launched) — **~0.1–0.4% of launches are still indexed at ~55 days**.
-  Retrospective October cohorts therefore **cannot be reconstructed**: the
-  rates in `data/results/2026-10-05-day30.json` are the share of
-  **still-indexed** pools passing the rule (survivors-only), not cohort
-  survival. The honest day-30 result is the **upper bound** — indexed
-  fraction × pass rate among indexed, order **~0.1%** — and the decay curve
-  itself. The deliverable pivots to **forward cohorts**: December launches
-  snapshotted daily from 4 Dec, day-7 survival measurable Dec 11–14
-  (before the 15 Dec deadline); day-30 for December launches lands in
-  January, after the hackathon.
+- **No fake probability.** The card shows the verdict, the checklist with
+  real values, and the measured base rates — nothing invented. Fields the
+  API does not return render as "not available"; honeypot classification
+  is often `unknown` and is shown as unknown, never as a pass.
+- **Age is a floor.** Age comes from the oldest *indexed* pool; the pools
+  endpoint caps at 20 pools, so for tokens with many pools the true
+  launch may be older. The card says so.
+- **Base rates are survivors-only where labelled.** Per-launchpad pass
+  rates at day 30 (Meteora DBC 15/44, Pump.fun 3/6 small-n, Raydium
+  LaunchLab 7/13) are shares of pools *still indexed* at day 30, not
+  cohort survival. The ≤ ~0.07% headline is the honest upper bound:
+  ~329,700 launched → ~494 still indexed → at most ~241 passing the rule.
+- **GT score is CoinGecko's**, labelled as theirs, not blended into our
+  verdict.
 
-## Index decay and the honest day-30 headline (read this first)
+## The research behind the base rates
 
-**The CoinGecko megafilter is a live index, not an archive: dead pools vanish
-from it.** The live Oct 5–12 collection (4 Dec 2026) proved it: only
-~0.1–0.4% of that week's launches were still indexed at age ~55 days
-(Meteora DBC 44 of ~13,700 launched; Pump.fun ~2.6/hour in time slices vs
-~1,860/hour launched; Raydium LaunchLab 13 of ~3,000 launched). Full numbers
-in `../DECAY.md`; the dashboard renders them as the decay curve
-(indexed pools/hour vs age: 0–24h, 7–14d, 30–37d).
+Still Alive? is built on a launchpad survival study run during the
+hackathon: follow Solana launchpad tokens from launch and measure how
+many still have real liquidity after 7 and 30 days, by launchpad. The
+dashboard (`public/index.html`, screenshot:
+[docs/screenshots/05-dashboard.png](docs/screenshots/05-dashboard.png))
+presents it; the checker turns it into a tool.
 
-Consequences, applied everywhere in the dashboard:
+What the study found, measured 4 Dec 2026:
 
-- **October rates (Meteora 34%, Pump.fun 50%, Raydium 54% at $1,000) are the
-  share of still-indexed pools passing the rule — NOT cohort survival.**
-  They are labelled exactly that wherever they appear:
-  *"share of still-indexed pools passing the rule (survivors-only —
-  denominator is not launches)"*.
-- **The honest day-30 headline is an upper bound:** indexed fraction × pass
-  rate among indexed, order **~0.1%** (e.g. Meteora ≈ 0.32% × 34% ≈ 0.11%).
-  True day-30 survival cannot exceed it and is likely lower. The hero and
-  funnel tell this story; the decay curve is the day-30 evidence for the demo.
-- **Forward cohorts are the fix.** December 2026 launches are snapshotted
-  daily from 4 Dec, so their denominator is real launches. Day-7 survival
-  becomes measurable Dec 11–14; day-30 for December launches lands in
-  January, after the hackathon.
+- **The CoinGecko megafilter is a live index, not an archive: dead pools
+  vanish from it.** Of the Oct 5–12, 2026 launch week (~329,700 launches
+  across Pump.fun, Meteora DBC, and Raydium LaunchLab), only ~494 pools
+  were still indexed at day 30, and at most ~241 of those passed the
+  survival rule — **≤ ~0.07%** of launches still had real liquidity.
+  Retrospective cohorts therefore cannot be reconstructed; October rates
+  are survivors-only and labelled that way everywhere.
+- **The index decays fast.** Indexed pools/hour vs age: Meteora DBC
+  ~74/h at 0–24h → ~9/h at 7–14d → ~0.3/h at 30–37d; Pump.fun
+  ~1,374/h → ~2,100/h → ~8.7/h; Raydium LaunchLab ~19/h → ~3.4/h →
+  ~0.5/h. Only ~0.1–0.4% of Oct 5–12 launches were still indexed at
+  collection time.
+- **Launch volume is enormous.** Pilot-measured launch rates (4 Dec
+  2026): Pump.fun ~31 pools/min (~313,000/week), Meteora DBC ~1.4/min
+  (~13,700/week), Raydium LaunchLab ~0.3/min (~3,000/week), Boop.fun
+  0 launches in 7 days (3 pools in the whole index, newest 2 May 2025 —
+  reported as ~0 launches, no cohort).
+- **December forward cohorts** were snapshotted daily from 4 Dec so
+  their denominator is real launches; day-30 for December launches lands
+  in January, after the hackathon, so December is day-7 only and
+  labelled censored for day 30. A small live probe on 13 Dec checked 15
+  fresh launchpad tokens from the Dec 7 cohort on day 6 — all 15 already
+  had $0 24h volume. That is a 15-token probe, not a cohort statistic,
+  and it is labelled as one wherever it appears.
 
-## Pilot numbers (what the dashboard shows before real collection)
+Method notes: cohorts are weekly (Monday start). Pump.fun's volume makes
+full enumeration impractical (~15,600 API pages/week), so its cohorts
+are a systematic time-slice sample; Meteora DBC and Raydium LaunchLab
+are fully enumerated. Censoring is explicit: a pool whose day-N date has
+not arrived is excluded from N, never counted as failed. Stage (bonding
+curve vs graduated) is tracked per pool.
 
-Measured 4 Dec 2026 (see `../PILOT.md`):
+Where the numbers live: `data/results/` ships the evaluated cohort
+results the base rates are computed from (e.g.
+`data/results/2026-10-05-day30.json`); `data/sample/pilot-oct.json` is
+the labelled pilot sample. Raw daily snapshots (`data/snapshots/`, ~18 MB)
+are gitignored — `collector.py` reproduces them from the megafilter with
+an API key.
 
-| Launchpad | Launch rate | Per week |
-|---|---|---|
-| Pump.fun | ~31 pools/min | ~313,000 |
-| Meteora DBC | ~1.4 pools/min | ~13,700 |
-| Raydium LaunchLab | ~0.3 pools/min | ~3,000 |
-| Boop.fun | 0 in last 7 days | ~0 |
+## What was built during the hackathon (1–15 Dec 2026)
 
-Pump.fun October cohort, page-1 sample: **3 of 20** pools passed the $1,000
-survival rule at day 30 (15% — an upper bound, see bias note above). The
-dashboard shows this as a clearly labelled **PILOT SAMPLE — n=20, not
-representative** until real cohort results exist.
+Everything in this repo was built during the build window:
+
+- **Cohort collection pipeline** (`collector.py`, `checker.py`,
+  `config.py`) — megafilter enumeration with systematic time-slice
+  sampling for Pump.fun, full enumeration for Meteora DBC and Raydium
+  LaunchLab, daily forward snapshots from 4 Dec, day-7/day-30 survival
+  evaluation with Wilson confidence intervals.
+- **The survival study itself** — pilot launch-rate measurement, the
+  live-index decay finding, the ≤ ~0.07% day-30 upper bound, and the
+  survivors-only labelling discipline.
+- **Launchpad Survival dashboard** (`public/index.html`, `app.js`,
+  `styles.css`) — funnel, decay curve, per-launchpad cards, dot wall,
+  threshold sensitivity, methodology.
+- **Still Alive? checker** (`verdict.py`, `public/check.html`,
+  `check.js`, `check.css`, `/api/check` in `server.py`,
+  `capture_samples.py`, `public/sample-checks.json`) — per-mint survival
+  verdicts judged by the study's rule against its measured base rates,
+  with bundled real sample verdicts for keyless demo.
 
 ## Project layout
 
 ```
 README.md            this file
 .env.example         placeholder for COINGECKO_API_KEY (copy to .env)
-.gitignore           .env, data/snapshots/, data/results/, __pycache__
+.gitignore           .env, data/snapshots/, __pycache__, *.mp4, video/
 config.py            dex list, cohorts, thresholds, sampling design
 collector.py         megafilter cohort snapshots (needs API key)
 checker.py           day-7 / day-30 survival evaluation (needs API key)
-server.py            dashboard server (no key, no CoinGecko calls)
-public/              index.html, app.js, styles.css (no framework)
-data/sample/         pilot-oct.json — labeled pilot sample (shipped)
-data/snapshots/      runtime snapshots (gitignored)
-data/results/        runtime results (gitignored)
+verdict.py           Still Alive? verdict for one mint (pure computation)
+capture_samples.py   refresh public/sample-checks.json (needs API key)
+server.py            dashboard + checker server (/api/check needs API key)
+public/              check.html, check.js, check.css (Still Alive? checker)
+                     index.html, app.js, styles.css (cohort dashboard)
+                     sample-checks.json (captured sample verdicts + raw data)
+docs/screenshots/    README screenshots
+data/results/        evaluated cohort results (base-rate evidence)
+data/sample/         pilot-oct.json — labelled pilot sample
+data/snapshots/      raw daily snapshots (gitignored, ~18 MB)
 ```
 
 ## Testing without a key
 
 ```bash
-python3 -m py_compile config.py collector.py checker.py server.py
+python3 -m py_compile config.py collector.py checker.py server.py verdict.py
 python3 collector.py --cohort 2026-10-05 --dex pump-fun --dry-run
 python3 checker.py --cohort 2026-10-05 --day 30 --dry-run
 python3 server.py --port 8123   # then curl localhost:8123/api/health
+# checker page + sample verdicts work without a key:
+#   open http://127.0.0.1:8123/check.html  (live /api/check returns 503)
 ```
 
 `--dry-run` makes no network calls and writes clearly marked fake data.
