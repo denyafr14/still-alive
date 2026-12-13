@@ -1,13 +1,16 @@
 /* Still Alive? checker — paste a mint, render the survival verdict.
- * Live checks go through /api/check (server-side CoinGecko proxy; the API
- * has no CORS and the key must never reach the browser). On static hosting
- * or without a server key, bundled sample verdicts still render, labelled
- * with their capture time. All API strings are escaped before insertion.
+ * Live checks go through a server-side CoinGecko proxy (the API has no
+ * CORS and the key must never reach the browser): first the same-origin
+ * /api/check (local server.py run), then the hosted backend below when
+ * the page is statically hosted or the local server has no key. If both
+ * are unreachable, bundled sample verdicts still render, labelled with
+ * their capture time. All API strings are escaped before insertion.
  */
 (function () {
   "use strict";
 
   var MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+  var LIVE_BACKEND = "https://still-alive-checker.leviabdul03.workers.dev";
   var form = document.getElementById("check-form");
   var input = document.getElementById("mint-input");
   var button = document.getElementById("check-button");
@@ -107,9 +110,8 @@
 
     if (mode === "sample") {
       html += '<p class="sample-banner">Sample verdict, captured ' +
-        esc(fmtDocTime(capturedAt)) + ". For a live check, serve this " +
-        "page through <span class=\"mono\">server.py</span> with a " +
-        "CoinGecko API key (see the README).</p>";
+        esc(fmtDocTime(capturedAt)) + ". Paste the mint above for a " +
+        "live check.</p>";
     }
 
     var filedIso = mode === "sample" ? capturedAt : v.checked_at;
@@ -269,49 +271,64 @@
     button.textContent = busy ? "Checking…" : "Check";
   }
 
+  function fetchCheck(base, mint) {
+    return fetch(base + "/api/check?mint=" + encodeURIComponent(mint))
+      .then(function (resp) {
+        return resp.json().catch(function () { return {}; })
+          .then(function (body) {
+            return { status: resp.status, body: body };
+          });
+      });
+  }
+
+  function isVerdict(result) {
+    return result.status === 200 && result.body && result.body.status;
+  }
+
+  function checkFailed(mint, message) {
+    setBusy(false);
+    if (samples[mint]) {
+      showNotice(message + " Showing the bundled sample verdict for " +
+        "this mint instead.");
+      renderVerdict(samples[mint].verdict, "sample",
+        samples[mint].captured_at);
+    } else {
+      section.classList.add("hidden");
+      showNotice(message + " The sample verdicts above still work.");
+    }
+  }
+
   function liveCheck(mint) {
     hideNotice();
     hideFormError();
     setBusy(true);
     renderLoading(mint);
-    fetch("/api/check?mint=" + encodeURIComponent(mint))
-      .then(function (resp) {
-        return resp.json().catch(function () { return {}; })
-          .then(function (body) { return { status: resp.status, body: body }; });
+    // Same-origin first: a local server.py run with its own key wins.
+    // Static hosting (404 / network error) or a keyless local server
+    // (503) falls back to the hosted backend, which checks any mint.
+    fetchCheck("", mint)
+      .then(function (result) {
+        if (isVerdict(result)) return result;
+        if (result.status === 404 || result.status === 503) {
+          return fetchCheck(LIVE_BACKEND, mint);
+        }
+        return result;
+      }, function () {
+        return fetchCheck(LIVE_BACKEND, mint);
       })
       .then(function (result) {
-        setBusy(false);
-        if (result.status === 200 && result.body && result.body.status) {
+        if (isVerdict(result)) {
+          setBusy(false);
           renderVerdict(result.body, "live");
           return;
         }
         var message = (result.body && result.body.error) ||
           "Live check failed (HTTP " + result.status + ").";
-        if (samples[mint]) {
-          showNotice(message + " Showing the bundled sample verdict for " +
-            "this mint instead.");
-          renderVerdict(samples[mint].verdict, "sample",
-            samples[mint].captured_at);
-        } else {
-          section.classList.add("hidden");
-          showNotice(message + " The sample verdicts above still work — " +
-            "live checks need server.py running with COINGECKO_API_KEY set " +
-            "(see README).");
-        }
+        checkFailed(mint, message);
       })
       .catch(function () {
-        setBusy(false);
-        if (samples[mint]) {
-          showNotice("Live check unreachable (static hosting?). Showing " +
-            "the bundled sample verdict for this mint instead.");
-          renderVerdict(samples[mint].verdict, "sample",
-            samples[mint].captured_at);
-        } else {
-          section.classList.add("hidden");
-          showNotice("Live check unreachable — this looks like static " +
-            "hosting. Run server.py with COINGECKO_API_KEY set for live " +
-            "checks (see README), or try a sample verdict above.");
-        }
+        checkFailed(mint, "Live check unreachable — neither a local " +
+          "server nor the hosted backend answered.");
       });
   }
 
@@ -358,7 +375,7 @@
       .catch(function () {
         chipsBox.innerHTML = "";
         showNotice("Sample verdicts could not be loaded. Live checks " +
-          "still work when server.py runs with COINGECKO_API_KEY set.");
+          "above still work.");
       });
   }
 

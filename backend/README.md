@@ -5,7 +5,16 @@ API key must never reach the browser — so live checks need a small
 server-side proxy. This Worker is that proxy: a faithful port of
 `../server.py`'s `/api/check` handler and `../verdict.py`'s verdict
 logic. The response JSON is identical in shape to the local server's,
-so `../public/check.js` works against either backend unchanged.
+so `../public/check.js` works against either backend unchanged: it
+tries the same-origin `/api/check` first (local `server.py` run) and
+falls back to this worker on static hosting or a keyless local server.
+
+**Deployed 13 Dec 2026** at
+<https://still-alive-checker.leviabdul03.workers.dev> — verified live:
+`/api/health` reports `"checker": "live"`, and `/api/check` returns
+alive / dying / dead / not-indexed verdicts with CORS `*`. Rate limit
+20 checks/minute/IP, 60-second per-mint cache (below). The CoinGecko
+key is held only as the `COINGECKO_API_KEY` worker secret.
 
 ## Routes
 
@@ -49,12 +58,13 @@ npx wrangler secret put COINGECKO_API_KEY   # paste the key when prompted
 npx wrangler deploy
 ```
 
-`wrangler.toml` carries no `account_id` and no secrets. After deploy,
-point the page at the worker (the checker's fetch base URL) and verify:
+`wrangler.toml` carries no `account_id` and no secrets. The checker
+page already points at the deployed worker as its fallback backend
+(`LIVE_BACKEND` in `../public/check.js`); after a redeploy, verify:
 
 ```sh
-curl https://still-alive-checker.<your-subdomain>.workers.dev/api/health
-curl "https://still-alive-checker.<your-subdomain>.workers.dev/api/check?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+curl https://still-alive-checker.leviabdul03.workers.dev/api/health
+curl "https://still-alive-checker.leviabdul03.workers.dev/api/check?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
 ```
 
 ## Tests

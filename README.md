@@ -60,7 +60,15 @@ gone before day 7.
 
 ## Run it
 
-No dependencies to install — Python 3.11+ standard library only.
+The hosted demo checks any mint live: the checker page falls back to a
+small public backend at
+<https://still-alive-checker.leviabdul03.workers.dev> (a Cloudflare
+Worker, rate-limited to 20 checks/minute/IP with a 60-second per-mint
+cache; see `backend/`). Paste a mint and the verdict is computed from
+live CoinGecko data, labelled with its check time.
+
+To run everything yourself, no dependencies to install — Python 3.11+
+standard library only.
 
 ```bash
 git clone https://github.com/denyafr14/still-alive.git
@@ -89,8 +97,10 @@ and needs no key.
 CoinGecko's onchain API is the entire data source — without it there is
 no product. The checker calls three endpoints per mint, server-side
 (the API sends no CORS headers and the key must never reach the browser),
-via `GET /api/check?mint=<mint>` on `server.py`, with a 60-second
-per-mint cache:
+via `GET /api/check?mint=<mint>` — on `server.py` for a local run, or on
+the hosted backend
+(<https://still-alive-checker.leviabdul03.workers.dev>, `backend/`) for
+the public demo — with a 60-second per-mint cache:
 
 - `GET /onchain/networks/solana/tokens/{mint}` — name, symbol, price,
   FDV/market cap, total reserve, 24h volume, launchpad graduation
@@ -225,6 +235,10 @@ Everything in this repo was built during the build window:
   `capture_samples.py`, `public/sample-checks.json`) — per-mint survival
   verdicts judged by the study's rule against its measured base rates,
   with bundled real sample verdicts for keyless demo.
+- **Hosted live backend** (`backend/`) — the same `/api/check` ported to
+  a Cloudflare Worker (field-for-field verdict parity, tested offline
+  against the sample captures) so the public demo can check any mint
+  live, rate-limited with the key held as a worker secret.
 
 ## Project layout
 
@@ -238,6 +252,7 @@ checker.py           day-7 / day-30 survival evaluation (needs API key)
 verdict.py           Still Alive? verdict for one mint (pure computation)
 capture_samples.py   refresh public/sample-checks.json (needs API key)
 server.py            dashboard + checker server (/api/check needs API key)
+backend/             hosted live backend (Cloudflare Worker, see its README)
 public/              paper.css (shared obituary-editorial identity)
                      check.html, check.js, check.css (Still Alive? checker)
                      index.html, app.js, styles.css (cohort dashboard)
@@ -256,7 +271,8 @@ python3 collector.py --cohort 2026-10-05 --dex pump-fun --dry-run
 python3 checker.py --cohort 2026-10-05 --day 30 --dry-run
 python3 server.py --port 8123   # then curl localhost:8123/api/health
 # checker page + sample verdicts work without a key:
-#   open http://127.0.0.1:8123/check.html  (live /api/check returns 503)
+#   open http://127.0.0.1:8123/check.html  (local /api/check returns 503,
+#   so the page falls back to the hosted live backend)
 ```
 
 `--dry-run` makes no network calls and writes clearly marked fake data.
