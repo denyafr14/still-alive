@@ -1,0 +1,85 @@
+# Still Alive? checker backend (Cloudflare Worker)
+
+The hosted demo page is static, CoinGecko sends no CORS headers, and the
+API key must never reach the browser — so live checks need a small
+server-side proxy. This Worker is that proxy: a faithful port of
+`../server.py`'s `/api/check` handler and `../verdict.py`'s verdict
+logic. The response JSON is identical in shape to the local server's,
+so `../public/check.js` works against either backend unchanged.
+
+## Routes
+
+- `GET /api/health` → `{"ok": true, "checker": "live" | "no-key"}`
+- `GET /api/check?mint=<base58>` → survival verdict for one Solana token
+  mint (alive / dying / dead / not-indexed, checklist, base rates).
+  - `400` invalid or missing mint
+  - `429` rate limited (see below)
+  - `502` CoinGecko upstream failure after one retry
+  - `503` `COINGECKO_API_KEY` secret not set on the worker
+  - A CoinGecko 404 is a verdict (`not-indexed`, HTTP 200), not an error:
+    dead tokens vanish from the live index, and absence is the finding.
+
+Per check, the worker fetches three CoinGecko Pro onchain endpoints
+concurrently (`tokens/{mint}`, `.../pools`, `.../info`) with the key in
+the `x-cg-pro-api-key` header, one retry on 429/5xx/transport errors.
+Info-endpoint failure degrades to "not available" checklist rows;
+token/pools hard failure surfaces as 502 rather than a dishonest verdict.
+
+## Abuse controls
+
+This is a public read-only demo endpoint (CORS `*`), so the key's quota
+needs protection:
+
+- **Rate limit:** 20 checks/minute/IP (token bucket, `429` +
+  `Retry-After` beyond that). Counts every validated check, cached or not.
+- **Cache:** 60 seconds per mint, so repeat checks cost no upstream calls.
+
+Both live in isolate memory. Cloudflare isolates are ephemeral and
+per-datacenter, so these are best-effort approximations, not hard
+guarantees — enough to stop casual quota burn, not a determined attacker
+with many IPs. The key itself is an env secret: never logged, never in a
+response, never in this repo.
+
+## Deploy
+
+```sh
+cd backend
+npx wrangler login
+npx wrangler secret put COINGECKO_API_KEY   # paste the key when prompted
+npx wrangler deploy
+```
+
+`wrangler.toml` carries no `account_id` and no secrets. After deploy,
+point the page at the worker (the checker's fetch base URL) and verify:
+
+```sh
+curl https://still-alive-checker.<your-subdomain>.workers.dev/api/health
+curl "https://still-alive-checker.<your-subdomain>.workers.dev/api/check?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+```
+
+## Tests
+
+Offline exactness — recomputes the three bundled sample verdicts from
+their stored raw CoinGecko responses and requires a field-for-field
+match with what `verdict.py` produced:
+
+```sh
+node backend/test-verdict.mjs
+```
+
+One deliberate exception: `checked_at`. Python stamps microseconds; JS
+Dates carry milliseconds, so the worker's stamp ends in `000Z` where
+Python's may not. Same format, last three digits always zero.
+
+## Parity notes vs verdict.py / server.py
+
+- Checklist strings match digit for digit, including Python's
+  round-half-to-even formatting (implemented on the exact decimal
+  expansion; see `fmtFixed` in `worker.js`).
+- The 503 message names the worker secret instead of the local
+  `python3 server.py` restart; shape (`{"error": ...}`) is unchanged.
+- `/api/health` is the slim `{"ok", "checker"}` shape; the local server
+  additionally reports cohort counts for the dashboard.
+- Edge cases that cannot occur in real CoinGecko JSON (numeric strings
+  like `"1_000"` or `"nan"`, naive timestamps without timezone) follow
+  JS semantics instead of Python's.

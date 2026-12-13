@@ -1,0 +1,668 @@
+/* Still Alive? checker backend — Cloudflare Worker.
+ *
+ * Port of server.py's /api/check + verdict.py, so the hosted demo can run
+ * live checks: the page is static, CoinGecko sends no CORS headers, and
+ * the API key must never reach the browser. This worker holds the key as
+ * an env secret (COINGECKO_API_KEY) and proxies three CoinGecko onchain
+ * endpoints per check. Response JSON is identical in shape to server.py's
+ * /api/check, so public/check.js consumes it unchanged.
+ *
+ * Routes:
+ *   GET /api/health           {"ok": true, "checker": "live"|"no-key"}
+ *   GET /api/check?mint=...   survival verdict for one Solana token mint
+ *
+ * Public read-only demo endpoint: CORS open, 60s per-mint cache, and a
+ * best-effort per-IP rate limit (20 checks/minute) to protect the key's
+ * quota. Cache and limiter live in isolate memory — Cloudflare isolates
+ * are ephemeral and per-datacenter, so both are approximations, not
+ * guarantees. The key is read from env only: never logged, never in a
+ * response, never in this file.
+ *
+ * Honesty rules (same as verdict.py / the study):
+ *   - Survival rule: still indexed AND total reserve >= $1,000 AND 24h
+ *     volume > $0. Missing reserve/volume counts as failure.
+ *   - "Not indexed" is a first-class verdict, not an error.
+ *   - No invented values; absent fields render as "not available".
+ *   - Age comes from the OLDEST INDEXED pool (endpoint caps at 20).
+ */
+
+const CG_BASE = "https://pro-api.coingecko.com/api/v3";
+const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const CACHE_TTL_MS = 60_000;
+const FETCH_TIMEOUT_MS = 15_000;
+const RATE_LIMIT_PER_MINUTE = 20;
+
+const LAUNCHPADS = {
+  "pump-fun": "Pump.fun",
+  "meteora-dbc": "Meteora DBC",
+  "raydium-launchlab": "Raydium LaunchLab",
+  "boop-fun": "Boop.fun",
+};
+
+const DEX_LABELS = {
+  ...LAUNCHPADS,
+  "raydium": "Raydium",
+  "orca": "Orca",
+  "meteora": "Meteora",
+  "meteora-damm-v2": "Meteora DAMM v2",
+  "pumpswap": "PumpSwap",
+};
+
+const RESERVE_FLOOR_USD = 1000;
+const DYING_FLOOR_USD = 100;
+const DEV_HOLDING_FLAG_PCT = 10;
+const TOP10_FLAG_PCT = 50;
+
+// Measured base rates from the cohort study (Oct 5-12, 2026 launches,
+// collected 4 Dec 2026). Sources: data/results/2026-10-05-day30.json and
+// ../DECAY.md. Per-launchpad pass rates are SURVIVORS-ONLY: the denominator
+// is pools still in the index at day 30, not launches.
+const BASE_RATES = {
+  "window": "Solana launchpad launches, Oct 5-12, 2026",
+  "launched": 329700,
+  "still_indexed_at_day30": 494,
+  "with_real_liquidity_at_most": 241,
+  "upper_bound_label": "≤ ~0.07%",
+  "per_launchpad_survivors_only": [
+    {"dex": "meteora-dbc", "label": "Meteora DBC", "passed": 15, "indexed": 44},
+    {"dex": "pump-fun", "label": "Pump.fun", "passed": 3, "indexed": 6,
+     "note": "small n"},
+    {"dex": "raydium-launchlab", "label": "Raydium LaunchLab",
+     "passed": 7, "indexed": 13},
+  ],
+  "caveat": ("Survivors-only: the CoinGecko index is live and dead pools " +
+             "vanish from it, so per-launchpad rates are the share of " +
+             "still-indexed pools passing the rule at day 30 — not cohort " +
+             "survival. The honest day-30 headline is the upper bound: " +
+             "at most ~241 of ~329,700 launches still had real liquidity."),
+};
+
+/* ------------------------------------------------------------------ */
+/* verdict computation (port of verdict.py)                            */
+/* ------------------------------------------------------------------ */
+
+function isDict(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function get(obj, key) {
+  return isDict(obj) && key in obj ? obj[key] : null;
+}
+
+// Coerce an API numeric (number or numeric string) to a number, else null.
+function num(value) {
+  if (value === null || value === undefined || typeof value === "boolean") {
+    return null;
+  }
+  if (typeof value === "number") return Number.isNaN(value) ? null : value;
+  if (typeof value === "string") {
+    if (value.trim() === "") return null;
+    const parsed = Number(value);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+  return null;
+}
+
+function attrs(doc) {
+  if (!isDict(doc)) return {};
+  const data = doc.data;
+  if (!isDict(data)) return {};
+  return isDict(data.attributes) ? data.attributes : {};
+}
+
+function parseTs(value) {
+  if (!value || typeof value !== "string") return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function dexId(pool) {
+  const rel = isDict(pool.relationships) ? pool.relationships : {};
+  const dex = isDict(rel.dex) ? rel.dex : {};
+  const data = isDict(dex.data) ? dex.data : {};
+  return get(data, "id");
+}
+
+function poolView(pool) {
+  const a = isDict(pool.attributes) ? pool.attributes : {};
+  const volume = isDict(a.volume_usd) ? a.volume_usd : null;
+  const id = dexId(pool);
+  return {
+    "name": get(a, "name"),
+    "dex_id": id,
+    "dex_label": id in DEX_LABELS ? DEX_LABELS[id] : id,
+    "created_at": get(a, "pool_created_at"),
+    "reserve_in_usd": num(get(a, "reserve_in_usd")),
+    "volume_h24_usd": volume ? num(get(volume, "h24")) : null,
+    "fdv_usd": num(get(a, "fdv_usd")),
+  };
+}
+
+// Python's format() rounds half-to-even on the exact binary double; JS
+// toFixed/Intl round half-up, and scaling by 10**digits first introduces
+// its own binary error (9.65 * 10 === 96.4999...). So: take the exact
+// decimal expansion via toFixed(20), then round that string half-to-even.
+// Checklist strings then match verdict.py digit for digit.
+function fmtFixed(value, digits, group) {
+  const abs = Math.abs(value);
+  if (abs >= 1e21) { // toFixed switches to exponential; unreachable here
+    return (value < 0 ? "-" : "") +
+      abs.toLocaleString("en-US", {maximumFractionDigits: digits});
+  }
+  const [intPart, fracPart = ""] = abs.toFixed(20).split(".");
+  const kept = fracPart.slice(0, digits).padEnd(digits, "0");
+  const rest = fracPart.slice(digits);
+  let roundUp = false;
+  if (rest[0] > "5" || (rest[0] === "5" && /[1-9]/.test(rest.slice(1)))) {
+    roundUp = true;
+  } else if (rest[0] === "5") { // exact tie: half-to-even
+    const lastKept = digits ? kept[digits - 1] : intPart[intPart.length - 1];
+    roundUp = Number(lastKept) % 2 === 1;
+  }
+  let combined = intPart + kept;
+  if (roundUp) {
+    const digitsArr = combined.split("");
+    let i = digitsArr.length - 1;
+    while (i >= 0 && digitsArr[i] === "9") digitsArr[i--] = "0";
+    if (i < 0) digitsArr.unshift("1");
+    else digitsArr[i] = String(Number(digitsArr[i]) + 1);
+    combined = digitsArr.join("");
+  }
+  let outInt = digits ? combined.slice(0, -digits) : combined;
+  const outFrac = digits ? "." + combined.slice(-digits) : "";
+  if (group) outInt = outInt.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (value < 0 ? "-" : "") + outInt + outFrac;
+}
+
+function fmtUsd(value) {
+  if (value === null) return "not available";
+  if (value >= 1_000_000) return "$" + fmtFixed(value / 1_000_000, 2, true) + "M";
+  if (value >= 1_000) return "$" + fmtFixed(value, 0, true);
+  if (value >= 1) return "$" + fmtFixed(value, 2, true);
+  if (value > 0) return "$" + fmtFixed(value, 4, false);
+  return "$0";
+}
+
+function fmtPct(value) {
+  if (value === null) return "not available";
+  return value < 100 ? fmtFixed(value, 1, false) + "%"
+                     : fmtFixed(value, 0, true) + "%";
+}
+
+function shortAddr(addr) {
+  if (!addr || typeof addr !== "string" || addr.length <= 12) return addr;
+  return addr.slice(0, 4) + "…" + addr.slice(-4);
+}
+
+function check(itemId, label, state, value, note = null) {
+  return {"id": itemId, "label": label, "state": state,
+          "value": value, "note": note};
+}
+
+// Match Python datetime.isoformat() shape: microseconds (6 digits) when
+// nonzero, omitted when zero, "Z" suffix. JS Dates carry milliseconds, so
+// the last three microsecond digits are always zero here.
+function isoZ(date) {
+  const base = date.toISOString().slice(0, 19);
+  const ms = date.getUTCMilliseconds();
+  return ms ? base + "." + String(ms).padStart(3, "0") + "000Z" : base + "Z";
+}
+
+export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
+                               checkedAt = new Date()) {
+  const now = checkedAt;
+  const token = attrs(tokenDoc);
+  const info = attrs(infoDoc);
+  let rawPools = [];
+  if (isDict(poolsDoc) && Array.isArray(poolsDoc.data)) {
+    rawPools = poolsDoc.data.filter(isDict);
+  }
+  const pools = rawPools.map(poolView);
+
+  const indexed = Object.keys(token).length > 0 && pools.length > 0;
+
+  const volume = isDict(token.volume_usd) ? token.volume_usd : null;
+  const reserve = num(get(token, "total_reserve_in_usd"));
+  const volumeH24 = volume ? num(get(volume, "h24")) : null;
+
+  // --- status tier (exact study rule; missing = failure) ---
+  let status;
+  if (!indexed) {
+    status = "not-indexed";
+  } else if (reserve !== null && reserve >= RESERVE_FLOOR_USD &&
+             volumeH24 !== null && volumeH24 > 0) {
+    status = "alive";
+  } else if (reserve !== null && reserve >= DYING_FLOOR_USD) {
+    // $100-$1,000 reserve, or zombie liquidity (reserve present,
+    // no 24h volume / volume missing).
+    status = "dying";
+  } else {
+    status = "dead";
+  }
+
+  // --- pools: main (max reserve) and oldest indexed ---
+  let mainPool = null;
+  let oldestPool = null;
+  let ageDays = null;
+  if (pools.length > 0) {
+    mainPool = pools.reduce((best, p) =>
+      (p.reserve_in_usd || 0) > (best.reserve_in_usd || 0) ? p : best);
+    const dated = pools
+      .map((p) => [p, parseTs(p.created_at)])
+      .filter(([, t]) => t !== null);
+    if (dated.length > 0) {
+      const [pool, at] = dated.reduce((best, cur) =>
+        cur[1] < best[1] ? cur : best);
+      oldestPool = pool;
+      ageDays = Math.max(0, (now.getTime() - at) / 86_400_000);
+    }
+  }
+
+  let origin = null;
+  if (oldestPool !== null) {
+    origin = {
+      "dex_id": oldestPool.dex_id,
+      "dex_label": oldestPool.dex_label,
+      "is_launchpad": oldestPool.dex_id in LAUNCHPADS,
+      "oldest_pool_created_at": oldestPool.created_at,
+      "age_days": ageDays !== null
+        ? Number(fmtFixed(ageDays, 2, false)) : null,
+      "pools_returned": pools.length,
+      "pools_capped": pools.length >= 20,
+    };
+  }
+
+  // --- launchpad graduation (token doc first, info doc fallback) ---
+  let launchpad = null;
+  for (const source of [token, info]) {
+    const details = source.launchpad_details;
+    if (isDict(details) && Object.keys(details).length > 0) {
+      launchpad = {
+        "graduation_percentage": num(get(details, "graduation_percentage")),
+        "completed": get(details, "completed"),
+        "completed_at": get(details, "completed_at"),
+        "migrated_destination_pool_address":
+          get(details, "migrated_destination_pool_address"),
+      };
+      break;
+    }
+  }
+
+  // --- age milestone ---
+  let milestone;
+  if (status === "not-indexed") {
+    milestone = "Not in the index — dead or invisible";
+  } else if (ageDays === null) {
+    milestone = "Age not available from indexed pools";
+  } else if (ageDays < 1) {
+    milestone = "Newborn — untested";
+  } else if (status === "alive" && ageDays >= 30) {
+    milestone = "Survived day 30";
+  } else if (status === "alive" && ageDays >= 7) {
+    milestone = "Survived day 7";
+  } else if (status === "alive") {
+    milestone = "Alive — the day 7 test is still ahead";
+  } else if (ageDays >= 30) {
+    milestone = "Reached day 30 without real liquidity";
+  } else if (ageDays >= 7) {
+    milestone = "Past day 7, liquidity gone";
+  } else {
+    milestone = "Liquidity already gone before day 7";
+  }
+
+  // --- checklist ---
+  const checklist = [];
+  checklist.push(check(
+    "indexed", "Still indexed by CoinGecko",
+    indexed ? "pass" : "fail",
+    indexed ? "yes" : "no",
+    indexed ? null
+            : "Dead tokens vanish from the live index — absence is the finding."));
+  if (reserve === null) {
+    checklist.push(check(
+      "liquidity", "Liquidity >= $1,000", "na", "not available",
+      "Missing reserve counts as failure in the study rule."));
+  } else {
+    checklist.push(check(
+      "liquidity", "Liquidity >= $1,000",
+      reserve >= RESERVE_FLOOR_USD ? "pass" : "fail",
+      fmtUsd(reserve) + " total reserve"));
+  }
+  if (volumeH24 === null) {
+    checklist.push(check(
+      "volume", "24h volume > $0", "na", "not available",
+      "Missing volume counts as failure in the study rule."));
+  } else {
+    checklist.push(check(
+      "volume", "24h volume > $0",
+      volumeH24 > 0 ? "pass" : "fail",
+      fmtUsd(volumeH24) + " in 24h",
+      volumeH24 === 0 && reserve !== null && reserve >= DYING_FLOOR_USD
+        ? "Zombie liquidity: money parked, nobody trading." : null));
+  }
+
+  function authorityCheck(itemId, label, field) {
+    // CoinGecko returns "no" when the authority is renounced/absent,
+    // otherwise the authority address (observed live 13 Dec 2026).
+    if (!(field in info)) return check(itemId, label, "na", "not available");
+    const value = info[field];
+    if (value === null || value === undefined ||
+        (typeof value === "string" && value.trim().toLowerCase() === "no")) {
+      return check(itemId, label, "pass", "renounced");
+    }
+    const shown = typeof value === "string" &&
+                  value.trim().toLowerCase() === "yes"
+      ? "active"
+      : "active (" + shortAddr(value) + ")";
+    return check(itemId, label, "fail", shown,
+                 field === "freeze_authority"
+                   ? "Authority can still freeze accounts."
+                   : "Authority can still mint new supply.");
+  }
+
+  checklist.push(authorityCheck(
+    "mint_authority", "Mint authority renounced", "mint_authority"));
+  checklist.push(authorityCheck(
+    "freeze_authority", "Freeze authority renounced", "freeze_authority"));
+
+  // CoinGecko returns "yes" / "no" / "unknown" (observed live); accept
+  // booleans too. "unknown" is reported as unknown, never as a pass.
+  const honeypot = get(info, "is_honeypot");
+  if (honeypot === true ||
+      (typeof honeypot === "string" &&
+       honeypot.trim().toLowerCase() === "yes")) {
+    checklist.push(check(
+      "honeypot", "Not flagged as honeypot", "fail",
+      "flagged by CoinGecko"));
+  } else if (honeypot === false ||
+             (typeof honeypot === "string" &&
+              honeypot.trim().toLowerCase() === "no")) {
+    checklist.push(check(
+      "honeypot", "Not flagged as honeypot", "pass", "not flagged"));
+  } else if (typeof honeypot === "string" && honeypot.trim()) {
+    checklist.push(check(
+      "honeypot", "Not flagged as honeypot", "na",
+      honeypot.trim().toLowerCase(),
+      "CoinGecko has not classified this token."));
+  } else {
+    checklist.push(check(
+      "honeypot", "Not flagged as honeypot", "na", "not available"));
+  }
+
+  const devPct = num(get(info, "developer_holding_percentage"));
+  if (devPct === null) {
+    checklist.push(check(
+      "dev_holding", "Developer holding <= 10%", "na", "not available"));
+  } else {
+    checklist.push(check(
+      "dev_holding", "Developer holding <= 10%",
+      devPct > DEV_HOLDING_FLAG_PCT ? "fail" : "pass",
+      fmtPct(devPct) + " held by developer"));
+  }
+
+  const holders = isDict(info.holders) ? info.holders : {};
+  const distribution = get(holders, "distribution_percentage");
+  let top10Pct = null;
+  if (isDict(distribution)) {
+    top10Pct = num(get(distribution, "top_10"));
+  } else if (distribution !== null) {
+    top10Pct = num(distribution);
+  }
+  if (top10Pct === null) {
+    checklist.push(check(
+      "holder_concentration", "Top-10 holders <= 50%", "na",
+      "not available"));
+  } else {
+    checklist.push(check(
+      "holder_concentration", "Top-10 holders <= 50%",
+      top10Pct > TOP10_FLAG_PCT ? "fail" : "pass",
+      fmtPct(top10Pct) + " in top 10 wallets"));
+  }
+
+  const gtScore = num(get(info, "gt_score"));
+
+  return {
+    "mint": mint,
+    "checked_at": isoZ(now),
+    "status": status,
+    "status_label": {
+      "alive": "ALIVE",
+      "dying": "DYING",
+      "dead": "DEAD",
+      "not-indexed": "NOT INDEXED",
+    }[status],
+    "milestone": milestone,
+    "rule": ("Alive iff still indexed AND total reserve >= $1,000 AND " +
+             "24h volume > $0. Missing data counts as failure."),
+    "token": Object.keys(token).length > 0 ? {
+      "name": get(token, "name"),
+      "symbol": get(token, "symbol"),
+      "image_url": get(token, "image_url"),
+      "price_usd": num(get(token, "price_usd")),
+      "fdv_usd": num(get(token, "fdv_usd")),
+      "market_cap_usd": num(get(token, "market_cap_usd")),
+    } : null,
+    "origin": origin,
+    "launchpad": launchpad,
+    "liquidity": {
+      "total_reserve_in_usd": reserve,
+      "volume_h24_usd": volumeH24,
+      "main_pool": mainPool,
+      "pools_returned": pools.length,
+    },
+    "holders": Object.keys(holders).length > 0 ? {
+      "count": get(holders, "count"),
+      "top10_percentage": top10Pct,
+      "last_updated": get(holders, "last_updated"),
+    } : null,
+    "gt_score": gtScore !== null ? {
+      "score": gtScore,
+      "label": "CoinGecko GT score (CoinGecko's own score, not ours)",
+    } : null,
+    "checklist": checklist,
+    "base_rates": BASE_RATES,
+    "attribution": "Data by CoinGecko API",
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* CoinGecko fetch (port of server.py fetch_coingecko / check_token)   */
+/* ------------------------------------------------------------------ */
+
+class UpstreamError extends Error {
+  constructor(message, status = null) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// GET one CoinGecko endpoint. Returns parsed JSON, or null on 404.
+// One retry on HTTP 429/5xx or transport error. Error messages contain
+// no headers and no key.
+async function fetchCoinGecko(path, key) {
+  const url = CG_BASE + path;
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          "x-cg-pro-api-key": key,
+          "accept": "application/json",
+        },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (response.status === 404) return null;
+      if (!response.ok) {
+        lastError = new UpstreamError(
+          "CoinGecko returned HTTP " + response.status, response.status);
+        if (response.status !== 429 && response.status < 500) {
+          throw lastError;
+        }
+      } else {
+        return await response.json();
+      }
+    } catch (err) {
+      if (err instanceof UpstreamError && err.status !== null &&
+          err.status !== 429 && err.status < 500) {
+        throw err;
+      }
+      if (!(err instanceof UpstreamError)) {
+        lastError = new UpstreamError(
+          "CoinGecko request failed (" + (err.name || "Error") + ")");
+      }
+    }
+    if (attempt === 0) await sleep(1000);
+  }
+  throw lastError;
+}
+
+// Fetch the three token endpoints concurrently, compute the verdict.
+async function checkToken(mint, key) {
+  const base = "/onchain/networks/solana/tokens/" + mint;
+  const settled = await Promise.allSettled([
+    fetchCoinGecko(base, key),
+    fetchCoinGecko(base + "/pools", key),
+    fetchCoinGecko(base + "/info", key),
+  ]);
+  const docs = {};
+  const errors = {};
+  ["token", "pools", "info"].forEach((name, i) => {
+    if (settled[i].status === "fulfilled") {
+      docs[name] = settled[i].value;
+    } else {
+      docs[name] = null;
+      errors[name] = settled[i].reason;
+    }
+  });
+  // A 404 on the token itself is a verdict (not indexed), not an error.
+  // Hard failures on token/pools make any verdict dishonest -> surface.
+  // Info is supplementary: degrade to "not available" checklist rows.
+  if ("token" in errors) throw errors.token;
+  if (docs.token !== null && "pools" in errors) throw errors.pools;
+  return computeVerdict(mint, docs.token, docs.pools, docs.info);
+}
+
+/* ------------------------------------------------------------------ */
+/* cache + rate limit (isolate memory, best-effort)                    */
+/* ------------------------------------------------------------------ */
+
+const verdictCache = new Map(); // mint -> {at, verdict}
+const rateBuckets = new Map();  // ip -> {tokens, last}
+
+function cacheGet(mint) {
+  const hit = verdictCache.get(mint);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.verdict;
+  return null;
+}
+
+function cachePut(mint, verdict) {
+  if (verdictCache.size >= 1000) verdictCache.clear();
+  verdictCache.set(mint, {at: Date.now(), verdict});
+}
+
+// Token bucket: RATE_LIMIT_PER_MINUTE checks/minute/IP. Returns 0 when
+// the check may proceed, else seconds to wait for the next token.
+function rateLimitWaitSeconds(ip) {
+  const now = Date.now();
+  let bucket = rateBuckets.get(ip);
+  if (!bucket) {
+    if (rateBuckets.size >= 10000) rateBuckets.clear();
+    bucket = {tokens: RATE_LIMIT_PER_MINUTE, last: now};
+    rateBuckets.set(ip, bucket);
+  }
+  const refill = (now - bucket.last) * RATE_LIMIT_PER_MINUTE / 60_000;
+  bucket.tokens = Math.min(RATE_LIMIT_PER_MINUTE, bucket.tokens + refill);
+  bucket.last = now;
+  if (bucket.tokens >= 1) {
+    bucket.tokens -= 1;
+    return 0;
+  }
+  return Math.ceil((1 - bucket.tokens) * 60 / RATE_LIMIT_PER_MINUTE);
+}
+
+/* ------------------------------------------------------------------ */
+/* HTTP handler                                                        */
+/* ------------------------------------------------------------------ */
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function jsonResponse(obj, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      ...CORS_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+async function handleCheck(url, request, env) {
+  const mint = (url.searchParams.get("mint") || "").trim();
+  if (!MINT_RE.test(mint)) {
+    return jsonResponse(
+      {"error": "invalid mint address: expected a base58 Solana " +
+                "address (32-44 characters)"},
+      400);
+  }
+  const key = (env.COINGECKO_API_KEY || "").trim();
+  if (!key) {
+    return jsonResponse(
+      {"error": "live checks are off: COINGECKO_API_KEY secret is not " +
+                "set on the worker (wrangler secret put " +
+                "COINGECKO_API_KEY). Sample verdicts still work."},
+      503);
+  }
+  const ip = request.headers.get("cf-connecting-ip") ||
+             (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
+             "unknown";
+  const wait = rateLimitWaitSeconds(ip);
+  if (wait > 0) {
+    return jsonResponse(
+      {"error": "rate limit: too many checks from this IP, " +
+                "try again in a moment."},
+      429, {"Retry-After": String(wait)});
+  }
+  const cached = cacheGet(mint);
+  if (cached) return jsonResponse(cached);
+  let result;
+  try {
+    result = await checkToken(mint, key);
+  } catch (err) {
+    if (err instanceof UpstreamError) {
+      return jsonResponse(
+        {"error": err.message + ". Try again in a moment."}, 502);
+    }
+    throw err;
+  }
+  cachePut(mint, result);
+  return jsonResponse(result);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") {
+      return new Response(null, {status: 204, headers: CORS_HEADERS});
+    }
+    if (request.method !== "GET") {
+      return jsonResponse({"error": "method not allowed"}, 405);
+    }
+    if (url.pathname === "/api/health") {
+      return jsonResponse({
+        "ok": true,
+        "checker": (env.COINGECKO_API_KEY || "").trim() ? "live" : "no-key",
+      });
+    }
+    if (url.pathname === "/api/check") {
+      return handleCheck(url, request, env);
+    }
+    return jsonResponse({"error": "not found"}, 404);
+  },
+};

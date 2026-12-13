@@ -1,0 +1,7 @@
+# Still Alive? checker backend — Cloudflare Worker.
+# No account_id and no secrets in this file, ever. The CoinGecko key is
+# set out-of-band:  wrangler secret put COINGECKO_API_KEY
+name = "still-alive-checker"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
