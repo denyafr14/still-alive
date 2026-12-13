@@ -5,9 +5,16 @@ onchain responses and passes them here; capture_samples.py does the same for
 the bundled samples, so live checks and samples share one verdict code path.
 
 Inputs are the raw JSON bodies (or None when an endpoint 404s):
-  token  GET /onchain/networks/solana/tokens/{mint}
-  pools  GET /onchain/networks/solana/tokens/{mint}/pools
-  info   GET /onchain/networks/solana/tokens/{mint}/info
+  token       GET /onchain/networks/solana/tokens/{mint}
+  pools       GET /onchain/networks/solana/tokens/{mint}/pools
+  info        GET /onchain/networks/solana/tokens/{mint}/info
+  top_holders GET /onchain/networks/solana/tokens/{mint}/top_holders
+  rpc         {"largest_accounts": [...], "supply": {...}} result values
+              from Solana JSON-RPC getTokenLargestAccounts +
+              getTokenSupply, or None. Fallback for the top-5 share
+              only: the public RPC currently disables
+              getTokenLargestAccounts (method limit 0, observed
+              13 Dec 2026), so CoinGecko top_holders is primary.
 
 Honesty rules (same as the study):
   - Survival rule: still indexed AND total reserve >= $1,000 AND 24h
@@ -164,11 +171,65 @@ def _check(item_id, label, state, value, note=None):
             "value": value, "note": note}
 
 
-def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
+def _top_shares(top_holders_doc, rpc_doc):
+    """(top1 %, top5 %, source) concentration, one decimal, or Nones.
+
+    Primary: CoinGecko top_holders percentages (rank order). Fallback:
+    Solana RPC largest token accounts over total supply. Either way the
+    share includes pool vaults, so it is an upper bound on wallet
+    concentration and is labelled as such in the UI.
+    """
+    attrs = _attrs(top_holders_doc)
+    listed = attrs.get("holders")
+    if isinstance(listed, list) and listed:
+        pcts = []
+        for entry in listed:
+            if isinstance(entry, dict):
+                pct = _num(entry.get("percentage"))
+                if pct is not None:
+                    pcts.append(pct)
+        if pcts:
+            return (round(min(100.0, pcts[0]), 1),
+                    round(min(100.0, sum(pcts[:5])), 1),
+                    "coingecko")
+    if isinstance(rpc_doc, dict):
+        largest = rpc_doc.get("largest_accounts")
+        supply = rpc_doc.get("supply")
+        supply_ui = _ui_amount(supply) if isinstance(supply, dict) else None
+        if isinstance(largest, list) and largest and supply_ui:
+            amounts = sorted(
+                (a for a in (_ui_amount(e) for e in largest
+                             if isinstance(e, dict)) if a is not None),
+                reverse=True)
+            if amounts:
+                return (round(min(100.0, amounts[0] / supply_ui * 100), 1),
+                        round(min(100.0, sum(amounts[:5]) / supply_ui * 100), 1),
+                        "solana-rpc")
+    return None, None, None
+
+
+def _ui_amount(entry):
+    """uiAmount from an RPC token amount object, else amount / 10^decimals."""
+    if not isinstance(entry, dict):
+        return None
+    ui = _num(entry.get("uiAmount"))
+    if ui is not None:
+        return ui
+    amount = _num(entry.get("amount"))
+    decimals = _num(entry.get("decimals"))
+    if amount is None or decimals is None:
+        return None
+    return amount / (10 ** decimals)
+
+
+def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None,
+                    top_holders_doc=None, rpc_doc=None):
     """Build the verdict object for one mint from raw CoinGecko responses.
 
-    token_doc / pools_doc / info_doc: parsed JSON bodies, or None if the
-    endpoint returned 404. checked_at: aware datetime (defaults to now UTC).
+    token_doc / pools_doc / info_doc / top_holders_doc: parsed JSON
+    bodies, or None if the endpoint returned 404. rpc_doc: Solana RPC
+    largest-accounts + supply result values, or None. checked_at: aware
+    datetime (defaults to now UTC).
     """
     now = checked_at or datetime.now(timezone.utc)
     token = _attrs(token_doc)
@@ -214,10 +275,24 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
     pools_reserve = 0.0
     for pool in pools:  # naive order, matches worker.js reduce exactly
         pools_reserve += pool["reserve_in_usd"] or 0
-    if main_pool is not None and pools_reserve > 0 and \
-            main_pool["reserve_in_usd"] is not None:
-        main_pool["reserve_share_percentage"] = \
-            main_pool["reserve_in_usd"] / pools_reserve * 100
+    for pool in pools:
+        if pools_reserve > 0 and pool["reserve_in_usd"] is not None:
+            pool["reserve_share_percentage"] = \
+                pool["reserve_in_usd"] / pools_reserve * 100
+
+    # Three biggest pools by reserve (stable order on ties, matching
+    # worker.js). Compact view for the card; main_pool stays full.
+    top_pools = [
+        {
+            "dex_id": pool["dex_id"],
+            "dex_label": pool["dex_label"],
+            "address": pool["address"],
+            "reserve_in_usd": pool["reserve_in_usd"],
+            "reserve_share_percentage": pool["reserve_share_percentage"],
+        }
+        for pool in sorted(
+            pools, key=lambda p: p["reserve_in_usd"] or 0, reverse=True)[:3]
+    ]
 
     origin = None
     if oldest_pool is not None:
@@ -408,6 +483,17 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
     if not any(socials.values()):
         socials = None
 
+    # --- depth ratios (derived; only when the denominator is real) ---
+    market_cap = _num(token.get("market_cap_usd"))
+    liquidity_to_mcap = None
+    if reserve is not None and market_cap is not None and market_cap > 0:
+        liquidity_to_mcap = reserve / market_cap * 100
+    volume_to_liquidity = None
+    if volume_h24 is not None and reserve is not None and reserve > 0:
+        volume_to_liquidity = volume_h24 / reserve
+
+    top1_pct, top5_pct, top5_source = _top_shares(top_holders_doc, rpc_doc)
+
     return {
         "mint": mint,
         "checked_at": now.astimezone(timezone.utc).isoformat()
@@ -435,15 +521,21 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
         "liquidity": {
             "total_reserve_in_usd": reserve,
             "volume_h24_usd": volume_h24,
+            "liquidity_to_mcap_percentage": liquidity_to_mcap,
+            "volume_to_liquidity": volume_to_liquidity,
             "main_pool": main_pool,
+            "top_pools": top_pools,
             "pools_returned": len(pools),
         },
         "holders": {
             "count": holders.get("count"),
+            "top1_accounts_percentage": top1_pct,
+            "top5_accounts_percentage": top5_pct,
+            "top5_source": top5_source,
             "top10_percentage": top10_pct,
             "distribution_percentage": distribution_detail,
             "last_updated": holders.get("last_updated"),
-        } if holders else None,
+        } if holders or top5_pct is not None else None,
         "developer": developer,
         "socials": socials,
         "gt_score": {

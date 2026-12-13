@@ -4,7 +4,7 @@ Usage:
     COINGECKO_API_KEY=... python3 capture_samples.py
     COINGECKO_API_KEY=... python3 capture_samples.py --fresh-mint <mint>
 
-Fetches the three CoinGecko token endpoints for each sample mint, computes
+Fetches the CoinGecko token endpoints (+ Solana RPC fallback) per mint, computes
 the verdict through verdict.compute_verdict (the exact code path the live
 /api/check route uses), and writes public/sample-checks.json with the
 computed verdict plus the raw API responses, so the checker page can render
@@ -38,9 +38,13 @@ def capture(mint, key, now):
     token = server_module.fetch_coingecko(base, key)
     pools = server_module.fetch_coingecko(base + "/pools", key)
     info = server_module.fetch_coingecko(base + "/info", key)
-    result = verdict_module.compute_verdict(mint, token, pools, info,
-                                            checked_at=now)
-    return result, {"token": token, "pools": pools, "info": info}
+    top_holders = server_module.fetch_coingecko(base + "/top_holders", key)
+    rpc = server_module.fetch_solana_rpc(mint)
+    result = verdict_module.compute_verdict(
+        mint, token, pools, info, checked_at=now,
+        top_holders_doc=top_holders, rpc_doc=rpc)
+    return result, {"token": token, "pools": pools, "info": info,
+                    "top_holders": top_holders, "rpc": rpc}
 
 
 def main():

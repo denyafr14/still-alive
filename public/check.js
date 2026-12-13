@@ -145,6 +145,57 @@
       ? '<p class="socials-line">' + links.join(" · ") + "</p>" : "";
   }
 
+  function obituaryText(v) {
+    var token = v.token || {};
+    var liq = v.liquidity || {};
+    var name = token.name ||
+      (v.status === "not-indexed" ? "Unknown token" : "Unnamed token");
+    var lines = [];
+    var head = name +
+      (token.symbol ? " ($" + token.symbol + ")" : "") +
+      " — " + v.status_label + ".";
+    if (v.milestone) head += " " + v.milestone + ".";
+    lines.push(head);
+    var parts = [];
+    if (liq.total_reserve_in_usd != null) {
+      parts.push("Liquidity " + fmtUsd(liq.total_reserve_in_usd));
+    }
+    if (liq.volume_h24_usd != null) {
+      parts.push("Volume 24h " + fmtUsd(liq.volume_h24_usd));
+    }
+    if (v.holders && v.holders.count != null) {
+      parts.push("Holders " + fmtInt(v.holders.count));
+    }
+    if (v.holders && v.holders.top5_accounts_percentage != null) {
+      parts.push("Top 5 accounts " +
+        fmtPct1(v.holders.top5_accounts_percentage));
+    }
+    if (parts.length) lines.push(parts.join(" · "));
+    var br = v.base_rates;
+    if (br) {
+      lines.push("Base rate: " +
+        String(br.upper_bound_label).replace("≤", "at most") +
+        " of ~" + Math.round(br.launched / 1000) +
+        "k launchpad launches still had real liquidity at day 30.");
+    }
+    lines.push("Checked with Still Alive? " +
+      "github.com/denyafr14/still-alive · Data by CoinGecko API");
+    return lines.join("\n");
+  }
+
+  function fallbackCopy(text, done) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try {
+      if (document.execCommand("copy")) done();
+    } catch (e) { /* clipboard unavailable; leave button unchanged */ }
+    area.remove();
+  }
+
   function renderVerdict(v, mode, capturedAt) {
     var token = v.token || {};
     var liq = v.liquidity || {};
@@ -215,6 +266,15 @@
     if (liq.volume_h24_usd != null) {
       row("Volume, 24h", fmtUsd(liq.volume_h24_usd));
     }
+    if (liq.liquidity_to_mcap_percentage != null) {
+      row("Liquidity / mcap",
+        fmtPct1(liq.liquidity_to_mcap_percentage));
+    }
+    if (liq.volume_to_liquidity != null) {
+      var vtl = liq.volume_to_liquidity;
+      row("Volume / liquidity",
+        (vtl >= 10 ? vtl.toFixed(1) : vtl.toFixed(2)) + "x");
+    }
     if (txns.buys != null || txns.sells != null) {
       row("Buys / sells, 24h",
         (fmtInt(txns.buys) || "0") + " / " + (fmtInt(txns.sells) || "0"));
@@ -253,6 +313,14 @@
     }
     if (v.holders && v.holders.count != null) {
       row("Holders", fmtInt(v.holders.count));
+    }
+    if (v.holders && v.holders.top5_accounts_percentage != null) {
+      var top5Value = fmtPct1(v.holders.top5_accounts_percentage);
+      if (v.holders.top1_accounts_percentage != null) {
+        top5Value += " (largest " +
+          fmtPct1(v.holders.top1_accounts_percentage) + ")";
+      }
+      row("Top 5 accounts", top5Value + " · incl. pool vaults");
     }
     if (v.holders && v.holders.top10_percentage != null) {
       row("Top 10 hold", fmtPct1(v.holders.top10_percentage));
@@ -298,6 +366,24 @@
       html += "</div>";
     }
 
+    var topPools = liq.top_pools || [];
+    if (topPools.length) {
+      html += '<div class="biggest-pools"><h3>Biggest pools</h3>';
+      topPools.forEach(function (pool) {
+        var parts = [];
+        if (pool.reserve_in_usd != null) {
+          parts.push(fmtUsd(pool.reserve_in_usd));
+        }
+        if (pool.reserve_share_percentage != null) {
+          parts.push(fmtPct1(pool.reserve_share_percentage) +
+            " of indexed reserve");
+        }
+        html += ledgerRow(pool.dex_label || pool.dex_id || "Pool",
+          parts.join(" · "));
+      });
+      html += "</div>";
+    }
+
     html += '<div class="checklist"><h3>Checklist</h3>';
     (v.checklist || []).forEach(function (item) {
       var mark = item.state === "pass" ? "✓"
@@ -339,6 +425,9 @@
         "</p></div>";
     }
 
+    html += '<div class="obituary-row">' +
+      '<button type="button" class="copy-obituary-btn">Copy obituary' +
+      "</button></div>";
     html += '<div class="verdict-foot">' +
       '<span class="attrib-line">Data by CoinGecko API</span>' +
       '<span class="checked-at">' +
@@ -349,6 +438,25 @@
 
     cardBox.innerHTML = html;
     section.classList.remove("hidden");
+    var obitBtn = cardBox.querySelector(".copy-obituary-btn");
+    if (obitBtn) {
+      obitBtn.addEventListener("click", function () {
+        var text = obituaryText(v);
+        function done() {
+          obitBtn.textContent = "Copied";
+          setTimeout(function () {
+            obitBtn.textContent = "Copy obituary";
+          }, 1600);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function () {
+            fallbackCopy(text, done);
+          });
+        } else {
+          fallbackCopy(text, done);
+        }
+      });
+    }
     var copyBtn = cardBox.querySelector("[data-copy]");
     if (copyBtn) {
       copyBtn.addEventListener("click", function () {

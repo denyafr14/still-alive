@@ -174,7 +174,8 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
 
 /* Checklist as a form: label, dotted leader, value. */
 .checklist { margin-top: 38px; }
-.checklist h3, .base-rates h3 {
+.biggest-pools { margin-top: 34px; max-width: 640px; }
+.checklist h3, .base-rates h3, .biggest-pools h3 {
   font-size: 23px; font-weight: 750; font-style: italic;
   border-bottom: 4px double var(--ink); padding-bottom: 7px;
   margin-bottom: 6px;
@@ -240,8 +241,20 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
   color: var(--ink-3); max-width: 72ch;
 }
 
+.obituary-row { margin-top: 28px; }
+.copy-obituary-btn {
+  border: 1.5px solid var(--ink); border-radius: 2px;
+  background: var(--paper); color: var(--ink);
+  font-family: var(--serif); font-style: italic; font-weight: 650;
+  font-size: 15.5px; padding: 7px 18px 8px; cursor: pointer;
+  box-shadow: 3px 3px 0 rgba(34, 29, 20, 0.22);
+}
+.copy-obituary-btn:hover { transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 rgba(34, 29, 20, 0.22); }
+.copy-obituary-btn:active { transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 rgba(34, 29, 20, 0.22); }
 .verdict-foot {
-  margin-top: 30px; padding-top: 12px; border-top: 4px double var(--ink);
+  margin-top: 22px; padding-top: 12px; border-top: 4px double var(--ink);
   display: flex; justify-content: space-between; gap: 8px 20px;
   flex-wrap: wrap;
 }

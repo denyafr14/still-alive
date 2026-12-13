@@ -64,7 +64,8 @@ for (const sample of doc.samples) {
   const expected = sample.verdict;
   const actual = computeVerdict(
     sample.mint, sample.raw.token, sample.raw.pools, sample.raw.info,
-    new Date(expected.checked_at));
+    new Date(expected.checked_at),
+    sample.raw.top_holders ?? null, sample.raw.rpc ?? null);
   console.log(`${sample.label} (${sample.mint.slice(0, 8)}…): ` +
               `expected ${expected.status}, got ${actual.status}`);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?Z$/

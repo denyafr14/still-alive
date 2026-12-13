@@ -27,11 +27,16 @@ Enter a mint, get a verdict in seconds:
   Raydium LaunchLab, Boop.fun) or plain DEX, age of its oldest indexed
   pool, and graduation state if it launched on a bonding curve.
 - **The detail ledger** — price and 1h/6h/24h change, market cap, FDV,
-  liquidity, 24h volume, buys/sells, origin and age, graduation, main
-  pool and its share of indexed reserve, pools indexed, holders and
-  their spread, developer holding, GT score with its parts, and social
-  links when CoinGecko has them. Absent fields are hidden, never
-  invented.
+  liquidity, 24h volume, liquidity/mcap and volume/liquidity depth
+  ratios, buys/sells, origin and age, graduation, main pool and its
+  share of indexed reserve, pools indexed, the three biggest pools,
+  holder count, top-5 account share (incl. pool vaults), top-10 and
+  holder spread, developer holding, GT score with its parts, and
+  social links when CoinGecko has them. Absent fields are hidden,
+  never invented.
+- **Copy obituary** — one button copies a plain-text summary of the
+  verdict (status, liquidity, volume, holders, top-5 share, base
+  rate) to paste anywhere.
 - **A transparent checklist**, each item showing the actual value: still
   indexed, liquidity ≥ $1,000, 24h volume > $0, mint authority renounced,
   freeze authority renounced, honeypot flag, developer holding, top-10
@@ -98,8 +103,8 @@ and needs no key.
 
 ## How Coingecko API is used
 
-CoinGecko's onchain API is the entire data source — without it there is
-no product. The checker calls three endpoints per mint, server-side
+CoinGecko's onchain API is the data source — without it there is
+no product. The checker calls four endpoints per mint, server-side
 (the API sends no CORS headers and the key must never reach the browser),
 via `GET /api/check?mint=<mint>` — on `server.py` for a local run, or on
 the hosted backend
@@ -114,7 +119,10 @@ the public demo — with a 60-second per-mint cache:
   pool);
 - `GET /onchain/networks/solana/tokens/{mint}/info` — GT score, holder
   count and concentration, mint/freeze authority, honeypot flag,
-  developer holding.
+  developer holding;
+- `GET /onchain/networks/solana/tokens/{mint}/top_holders` — ranked
+  holder percentages behind the top-5 account share (the info endpoint
+  only carries top-10 distribution).
 
 The cohort research behind the base rates uses two more:
 
@@ -133,8 +141,13 @@ address; every query is scoped to the Solana network; origin detection
 recognises the Solana launchpads (Pump.fun, Meteora DBC, Raydium
 LaunchLab, Boop.fun) versus plain DEXes; graduation state comes from the
 launchpad bonding-curve lifecycle; mint/freeze authority and holder
-concentration are Solana token properties. The base rates the verdict is
-judged against were measured on Solana launchpad cohorts.
+concentration are Solana token properties. Each check also asks the
+public Solana RPC (`getTokenLargestAccounts` + `getTokenSupply`) as a
+fallback source for the top-5 account share; that method is currently
+rate-limited to zero on the public endpoint (observed 13 Dec 2026), so
+CoinGecko `top_holders` normally supplies the figure and the RPC answer,
+when it comes, is labelled by source in the payload. The base rates the
+verdict is judged against were measured on Solana launchpad cohorts.
 
 ## The survival rule
 

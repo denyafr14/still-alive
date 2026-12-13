@@ -48,9 +48,11 @@ RESULTS_DIR = os.path.join(ROOT, "data", "results")
 SAMPLE_PATH = os.path.join(ROOT, "data", "sample", "pilot-oct.json")
 
 CG_BASE = "https://pro-api.coingecko.com/api/v3"
+SOLANA_RPC = "https://api.mainnet-beta.solana.com"
 MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 CACHE_TTL_SECONDS = 60
 FETCH_TIMEOUT_SECONDS = 15
+RPC_TIMEOUT_SECONDS = 8
 
 _cache = {}
 _cache_lock = threading.Lock()
@@ -120,14 +122,51 @@ def fetch_coingecko(path, key):
     raise last_error
 
 
+def fetch_solana_rpc(mint):
+    """Largest token accounts + supply from the public Solana RPC.
+
+    Supplementary fallback for the top-5 share only: any failure (429,
+    method disabled on the public endpoint, Token-2022 error, timeout)
+    returns None and the verdict is unaffected. Never raises.
+    """
+    payload = json.dumps([
+        {"jsonrpc": "2.0", "id": "largest",
+         "method": "getTokenLargestAccounts", "params": [mint]},
+        {"jsonrpc": "2.0", "id": "supply",
+         "method": "getTokenSupply", "params": [mint]},
+    ]).encode()
+    request = urllib.request.Request(SOLANA_RPC, data=payload, headers={
+        "Content-Type": "application/json",
+    })
+    try:
+        with urllib.request.urlopen(
+                request, timeout=RPC_TIMEOUT_SECONDS) as response:
+            replies = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return None
+    if not isinstance(replies, list):
+        return None
+    by_id = {}
+    for reply in replies:
+        if isinstance(reply, dict) and isinstance(reply.get("result"), dict):
+            by_id[reply.get("id")] = reply["result"].get("value")
+    if not isinstance(by_id.get("largest"), list) \
+            or not isinstance(by_id.get("supply"), dict):
+        return None
+    return {"largest_accounts": by_id["largest"], "supply": by_id["supply"]}
+
+
 def check_token(mint, key):
-    """Fetch the three token endpoints concurrently, compute the verdict."""
+    """Fetch token endpoints + RPC fallback concurrently, compute verdict."""
     base = f"/onchain/networks/solana/tokens/{mint}"
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         futures = {
             "token": pool.submit(fetch_coingecko, base, key),
             "pools": pool.submit(fetch_coingecko, base + "/pools", key),
             "info": pool.submit(fetch_coingecko, base + "/info", key),
+            "top_holders": pool.submit(
+                fetch_coingecko, base + "/top_holders", key),
+            "rpc": pool.submit(fetch_solana_rpc, mint),
         }
         docs = {}
         errors = {}
@@ -139,13 +178,14 @@ def check_token(mint, key):
                 errors[name] = e
     # A 404 on the token itself is a verdict (not indexed), not an error.
     # Hard failures on token/pools make any verdict dishonest -> surface.
-    # Info is supplementary: degrade to "not available" checklist rows.
+    # Info/top_holders/RPC are supplementary: degrade to absent fields.
     if "token" in errors:
         raise errors["token"]
     if docs["token"] is not None and "pools" in errors:
         raise errors["pools"]
     return verdict_module.compute_verdict(
-        mint, docs["token"], docs["pools"], docs["info"])
+        mint, docs["token"], docs["pools"], docs["info"],
+        top_holders_doc=docs["top_holders"], rpc_doc=docs["rpc"])
 
 
 class Handler(SimpleHTTPRequestHandler):

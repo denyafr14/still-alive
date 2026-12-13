@@ -28,10 +28,15 @@ key is held only as the `COINGECKO_API_KEY` worker secret.
   - A CoinGecko 404 is a verdict (`not-indexed`, HTTP 200), not an error:
     dead tokens vanish from the live index, and absence is the finding.
 
-Per check, the worker fetches three CoinGecko Pro onchain endpoints
-concurrently (`tokens/{mint}`, `.../pools`, `.../info`) with the key in
-the `x-cg-pro-api-key` header, one retry on 429/5xx/transport errors.
-Info-endpoint failure degrades to "not available" checklist rows;
+Per check, the worker fetches four CoinGecko Pro onchain endpoints
+concurrently (`tokens/{mint}`, `.../pools`, `.../info`,
+`.../top_holders`) with the key in the `x-cg-pro-api-key` header, one
+retry on 429/5xx/transport errors, plus a Solana public-RPC fallback
+(`getTokenLargestAccounts` + `getTokenSupply`, one batched POST) for
+the top-5 account share. That RPC method is currently rate-limited to
+zero on the public endpoint (observed 13 Dec 2026), so CoinGecko
+`top_holders` normally supplies the figure; RPC failure just omits the
+fallback. Info/top_holders failure degrades to absent fields;
 token/pools hard failure surfaces as 502 rather than a dishonest verdict.
 
 ## Abuse controls

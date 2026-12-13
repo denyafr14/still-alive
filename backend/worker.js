@@ -3,7 +3,7 @@
  * Port of server.py's /api/check + verdict.py, so the hosted demo can run
  * live checks: the page is static, CoinGecko sends no CORS headers, and
  * the API key must never reach the browser. This worker holds the key as
- * an env secret (COINGECKO_API_KEY) and proxies three CoinGecko onchain
+ * an env secret (COINGECKO_API_KEY) and proxies CoinGecko onchain
  * endpoints per check. Response JSON is identical in shape to server.py's
  * /api/check, so public/check.js consumes it unchanged.
  *
@@ -27,6 +27,8 @@
  */
 
 const CG_BASE = "https://pro-api.coingecko.com/api/v3";
+const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+const RPC_TIMEOUT_MS = 8_000;
 const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const CACHE_TTL_MS = 60_000;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -214,6 +216,65 @@ function check(itemId, label, state, value, note = null) {
           "value": value, "note": note};
 }
 
+// uiAmount from an RPC token amount object, else amount / 10^decimals.
+function uiAmount(entry) {
+  if (!isDict(entry)) return null;
+  const ui = num(get(entry, "uiAmount"));
+  if (ui !== null) return ui;
+  const amount = num(get(entry, "amount"));
+  const decimals = num(get(entry, "decimals"));
+  if (amount === null || decimals === null) return null;
+  return amount / (10 ** decimals);
+}
+
+// [top1 %, top5 %, source] concentration, one decimal, or nulls.
+// Primary: CoinGecko top_holders percentages (rank order). Fallback:
+// Solana RPC largest token accounts over total supply. Either way the
+// share includes pool vaults, so it is an upper bound on wallet
+// concentration and is labelled as such in the UI. Rounding matches
+// verdict.py round(x, 1) via fmtFixed half-to-even.
+function topShares(topHoldersDoc, rpcDoc) {
+  const listed = get(attrs(topHoldersDoc), "holders");
+  if (Array.isArray(listed) && listed.length > 0) {
+    const pcts = [];
+    for (const entry of listed) {
+      if (isDict(entry)) {
+        const pct = num(get(entry, "percentage"));
+        if (pct !== null) pcts.push(pct);
+      }
+    }
+    if (pcts.length > 0) {
+      return [Number(fmtFixed(Math.min(100, pcts[0]), 1, false)),
+              Number(fmtFixed(
+                Math.min(100, pcts.slice(0, 5).reduce((s, p) => s + p, 0)),
+                1, false)),
+              "coingecko"];
+    }
+  }
+  if (isDict(rpcDoc)) {
+    const largest = get(rpcDoc, "largest_accounts");
+    const supply = get(rpcDoc, "supply");
+    const supplyUi = isDict(supply) ? uiAmount(supply) : null;
+    if (Array.isArray(largest) && largest.length > 0 && supplyUi) {
+      const amounts = largest
+        .filter(isDict)
+        .map(uiAmount)
+        .filter((a) => a !== null)
+        .sort((a, b) => b - a);
+      if (amounts.length > 0) {
+        return [Number(fmtFixed(
+                  Math.min(100, amounts[0] / supplyUi * 100), 1, false)),
+                Number(fmtFixed(
+                  Math.min(100, amounts.slice(0, 5)
+                    .reduce((s, a) => s + a, 0) / supplyUi * 100),
+                  1, false)),
+                "solana-rpc"];
+      }
+    }
+  }
+  return [null, null, null];
+}
+
 // Match Python datetime.isoformat() shape: microseconds (6 digits) when
 // nonzero, omitted when zero, "Z" suffix. JS Dates carry milliseconds, so
 // the last three microsecond digits are always zero here.
@@ -224,7 +285,8 @@ function isoZ(date) {
 }
 
 export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
-                               checkedAt = new Date()) {
+                               checkedAt = new Date(),
+                               topHoldersDoc = null, rpcDoc = null) {
   const now = checkedAt;
   const token = attrs(tokenDoc);
   const info = attrs(infoDoc);
@@ -277,11 +339,25 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
   // pool reserves, so the pool sum is the honest denominator).
   const poolsReserve = pools.reduce(
     (sum, p) => sum + (p.reserve_in_usd || 0), 0);
-  if (mainPool !== null && poolsReserve > 0 &&
-      mainPool.reserve_in_usd !== null) {
-    mainPool.reserve_share_percentage =
-      mainPool.reserve_in_usd / poolsReserve * 100;
+  for (const pool of pools) {
+    if (poolsReserve > 0 && pool.reserve_in_usd !== null) {
+      pool.reserve_share_percentage =
+        pool.reserve_in_usd / poolsReserve * 100;
+    }
   }
+
+  // Three biggest pools by reserve (stable order on ties, matching
+  // verdict.py). Compact view for the card; mainPool stays full.
+  const topPools = [...pools]
+    .sort((a, b) => (b.reserve_in_usd || 0) - (a.reserve_in_usd || 0))
+    .slice(0, 3)
+    .map((pool) => ({
+      "dex_id": pool.dex_id,
+      "dex_label": pool.dex_label,
+      "address": pool.address,
+      "reserve_in_usd": pool.reserve_in_usd,
+      "reserve_share_percentage": pool.reserve_share_percentage,
+    }));
 
   let origin = null;
   if (oldestPool !== null) {
@@ -494,6 +570,19 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     socials = null;
   }
 
+  // --- depth ratios (derived; only when the denominator is real) ---
+  const marketCap = num(get(token, "market_cap_usd"));
+  let liquidityToMcap = null;
+  if (reserve !== null && marketCap !== null && marketCap > 0) {
+    liquidityToMcap = reserve / marketCap * 100;
+  }
+  let volumeToLiquidity = null;
+  if (volumeH24 !== null && reserve !== null && reserve > 0) {
+    volumeToLiquidity = volumeH24 / reserve;
+  }
+
+  const [top1Pct, top5Pct, top5Source] = topShares(topHoldersDoc, rpcDoc);
+
   return {
     "mint": mint,
     "checked_at": isoZ(now),
@@ -520,11 +609,17 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     "liquidity": {
       "total_reserve_in_usd": reserve,
       "volume_h24_usd": volumeH24,
+      "liquidity_to_mcap_percentage": liquidityToMcap,
+      "volume_to_liquidity": volumeToLiquidity,
       "main_pool": mainPool,
+      "top_pools": topPools,
       "pools_returned": pools.length,
     },
-    "holders": Object.keys(holders).length > 0 ? {
+    "holders": (Object.keys(holders).length > 0 || top5Pct !== null) ? {
       "count": get(holders, "count"),
+      "top1_accounts_percentage": top1Pct,
+      "top5_accounts_percentage": top5Pct,
+      "top5_source": top5Source,
       "top10_percentage": top10Pct,
       "distribution_percentage": distributionDetail,
       "last_updated": get(holders, "last_updated"),
@@ -595,17 +690,52 @@ async function fetchCoinGecko(path, key) {
   throw lastError;
 }
 
-// Fetch the three token endpoints concurrently, compute the verdict.
+// Solana RPC largest accounts + supply, one batched POST. Supplementary
+// fallback for the top-5 share only: any failure (429, method disabled
+// on the public endpoint, Token-2022 error, timeout) returns null and
+// the verdict is unaffected. Never throws.
+async function fetchSolanaRpc(mint) {
+  try {
+    const response = await fetch(SOLANA_RPC, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify([
+        {"jsonrpc": "2.0", "id": "largest",
+         "method": "getTokenLargestAccounts", "params": [mint]},
+        {"jsonrpc": "2.0", "id": "supply",
+         "method": "getTokenSupply", "params": [mint]},
+      ]),
+      signal: AbortSignal.timeout(RPC_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const replies = await response.json();
+    if (!Array.isArray(replies)) return null;
+    const byId = {};
+    for (const reply of replies) {
+      if (isDict(reply) && isDict(reply.result)) {
+        byId[reply.id] = reply.result.value;
+      }
+    }
+    if (!Array.isArray(byId.largest) || !isDict(byId.supply)) return null;
+    return {"largest_accounts": byId.largest, "supply": byId.supply};
+  } catch {
+    return null;
+  }
+}
+
+// Fetch the token endpoints + RPC fallback concurrently, compute verdict.
 async function checkToken(mint, key) {
   const base = "/onchain/networks/solana/tokens/" + mint;
   const settled = await Promise.allSettled([
     fetchCoinGecko(base, key),
     fetchCoinGecko(base + "/pools", key),
     fetchCoinGecko(base + "/info", key),
+    fetchCoinGecko(base + "/top_holders", key),
+    fetchSolanaRpc(mint),
   ]);
   const docs = {};
   const errors = {};
-  ["token", "pools", "info"].forEach((name, i) => {
+  ["token", "pools", "info", "top_holders", "rpc"].forEach((name, i) => {
     if (settled[i].status === "fulfilled") {
       docs[name] = settled[i].value;
     } else {
@@ -615,10 +745,11 @@ async function checkToken(mint, key) {
   });
   // A 404 on the token itself is a verdict (not indexed), not an error.
   // Hard failures on token/pools make any verdict dishonest -> surface.
-  // Info is supplementary: degrade to "not available" checklist rows.
+  // Info/top_holders/RPC are supplementary: degrade to absent fields.
   if ("token" in errors) throw errors.token;
   if (docs.token !== null && "pools" in errors) throw errors.pools;
-  return computeVerdict(mint, docs.token, docs.pools, docs.info);
+  return computeVerdict(mint, docs.token, docs.pools, docs.info,
+                        new Date(), docs.top_holders, docs.rpc);
 }
 
 /* ------------------------------------------------------------------ */
