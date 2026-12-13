@@ -423,7 +423,8 @@ footer .fetched { font-family: var(--type); font-size: 12px;
   .hero-number { font-size: 68px; }
   .section-head h2 { font-size: 23px; }
   table { font-size: 14px; }
-  .table-wrap { overflow-x: visible; }
+  /* Cohort table stacks into cards below; other wide tables keep
+   * sideways scroll with the paper.css fade-edge affordance. */
   /* Stacked label/value entries instead of a wide table. */
   table.stacked, table.stacked thead, table.stacked tbody,
   table.stacked tr, table.stacked td { display: block; width: 100%; }

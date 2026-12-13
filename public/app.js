@@ -1083,6 +1083,24 @@
   }
 
   /* ---------- master render ---------- */
+  /* Fade the right edge of a wide table while columns wait off-screen. */
+  function markScrollableTables() {
+    document.querySelectorAll(".table-wrap").forEach(function (wrap) {
+      function update() {
+        var overflows = wrap.scrollWidth > wrap.clientWidth + 4;
+        wrap.classList.toggle("can-scroll", overflows);
+        wrap.classList.toggle("at-end",
+          wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 4);
+      }
+      if (!wrap.dataset.fadeBound) {
+        wrap.dataset.fadeBound = "1";
+        wrap.addEventListener("scroll", update, { passive: true });
+      }
+      update();
+    });
+  }
+  window.addEventListener("resize", markScrollableTables);
+
   function renderAll() {
     if (!state.loaded) return;
     syncControls();
@@ -1100,6 +1118,7 @@
     renderFooter();
     renderSurvivorsNotes();
     renderStates();
+    markScrollableTables();
     if (state.firstPaint) {
       state.firstPaint = false;
       document.body.classList.add("animate-in");

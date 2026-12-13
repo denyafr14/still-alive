@@ -157,3 +157,16 @@ footer .disclaimer { font-style: italic; color: var(--ink-3); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* Wide tables scroll sideways on small screens; the right edge fades
+ * while more columns wait off-screen, so the scroll is discoverable. */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap.can-scroll {
+  -webkit-mask-image: linear-gradient(to right,
+    #000 calc(100% - 44px), transparent);
+  mask-image: linear-gradient(to right,
+    #000 calc(100% - 44px), transparent);
+}
+.table-wrap.can-scroll.at-end {
+  -webkit-mask-image: none; mask-image: none;
+}

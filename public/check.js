@@ -183,6 +183,18 @@
     return lines.join("\n");
   }
 
+  /* Accept a bare mint or a pasted link that contains one
+   * (CoinGecko, Solscan, DexScreener URLs). */
+  function extractMint(value) {
+    var text = String(value || "").trim();
+    if (MINT_RE.test(text)) return text;
+    var matches = text.match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g) || [];
+    for (var i = 0; i < matches.length; i++) {
+      if (matches[i].length >= 40) return matches[i];
+    }
+    return matches.length ? matches[0] : "";
+  }
+
   function fallbackCopy(text, done) {
     var area = document.createElement("textarea");
     area.value = text;
@@ -411,7 +423,8 @@
         Number(br.with_real_liquidity_at_most).toLocaleString("en-US") +
         ' with real liquidity</span><span class="big">' +
         esc(br.upper_bound_label) + "</span></p>" +
-        '<table class="base-table"><thead><tr><th>Launchpad</th>' +
+        '<div class="table-wrap"><table class="base-table">' +
+        "<thead><tr><th>Launchpad</th>" +
         '<th class="num">Passed / still indexed, day 30</th>' +
         "</tr></thead><tbody>";
       (br.per_launchpad_survivors_only || []).forEach(function (row) {
@@ -420,20 +433,32 @@
           '</td><td class="num">' + esc(row.passed) + " / " +
           esc(row.indexed) + "</td></tr>";
       });
-      html += "</tbody></table>" +
+      html += "</tbody></table></div>" +
         '<p class="base-caveat">' + esc(br.window) + ". " + esc(br.caveat) +
         "</p></div>";
     }
 
     html += '<div class="obituary-row">' +
       '<button type="button" class="copy-obituary-btn">Copy obituary' +
-      "</button></div>";
+      "</button>" +
+      '<a class="share-x-btn" target="_blank" rel="noopener noreferrer" ' +
+      'href="https://twitter.com/intent/tweet?text=' +
+      encodeURIComponent(obituaryText(v)) + '">Share on X</a></div>';
     html += '<div class="verdict-foot">' +
+      '<form class="check-another" autocomplete="off">' +
+      '<label for="check-another-input">Check another:</label>' +
+      '<input id="check-another-input" class="mono" type="text" ' +
+      'placeholder="Paste a mint…" spellcheck="false" ' +
+      'autocapitalize="off" autocorrect="off" enterkeyhint="search">' +
+      '<button type="submit">Check</button>' +
+      '<span class="check-another-error hidden" role="alert"></span>' +
+      "</form>" +
+      '<div class="verdict-foot-meta">' +
       '<span class="attrib-line">Data by CoinGecko API</span>' +
       '<span class="checked-at">' +
       (mode === "sample" ? "sample captured " + esc(fmtDocTime(capturedAt))
                          : "checked " + esc(fmtDocTime(v.checked_at))) +
-      "</span></div>";
+      "</span></div></div>";
     html += "</article>";
 
     cardBox.innerHTML = html;
@@ -457,6 +482,30 @@
         }
       });
     }
+    var anotherForm = cardBox.querySelector(".check-another");
+    if (anotherForm) {
+      anotherForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var anotherInput = anotherForm.querySelector("input");
+        var anotherError =
+          anotherForm.querySelector(".check-another-error");
+        var mint = extractMint(anotherInput.value);
+        if (!MINT_RE.test(mint)) {
+          anotherError.textContent =
+            "Not a Solana mint address (base58, 32–44 characters).";
+          anotherError.classList.remove("hidden");
+          return;
+        }
+        anotherError.classList.add("hidden");
+        input.value = mint;
+        try {
+          history.replaceState(null, "",
+            "?mint=" + encodeURIComponent(mint));
+        } catch (e) { /* shareable URL is best-effort */ }
+        liveCheck(mint);
+        section.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
     var copyBtn = cardBox.querySelector("[data-copy]");
     if (copyBtn) {
       copyBtn.addEventListener("click", function () {
@@ -467,8 +516,30 @@
         }
       });
     }
+    markScrollableTables(cardBox);
     section.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+
+  /* Fade the right edge of a wide table while columns wait off-screen. */
+  function markScrollableTables(root) {
+    (root || document).querySelectorAll(".table-wrap")
+      .forEach(function (wrap) {
+        function update() {
+          var overflows = wrap.scrollWidth > wrap.clientWidth + 4;
+          wrap.classList.toggle("can-scroll", overflows);
+          wrap.classList.toggle("at-end",
+            wrap.scrollLeft + wrap.clientWidth >= wrap.scrollWidth - 4);
+        }
+        if (!wrap.dataset.fadeBound) {
+          wrap.dataset.fadeBound = "1";
+          wrap.addEventListener("scroll", update, { passive: true });
+        }
+        update();
+      });
+  }
+  window.addEventListener("resize", function () {
+    markScrollableTables(document);
+  });
 
   function renderLoading(mint) {
     cardBox.innerHTML = '<div class="loading-card">Checking ' +
@@ -542,7 +613,7 @@
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    var mint = input.value.trim();
+    var mint = extractMint(input.value);
     if (!MINT_RE.test(mint)) {
       showFormError("Not a Solana mint address (base58, 32–44 characters).");
       return;
