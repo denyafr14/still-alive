@@ -81,12 +81,17 @@ ranks by the real number.
 
 ## Run it
 
-The hosted demo checks any mint live: the checker page falls back to a
-small public backend at
+**Live demo: <https://denyafr14.github.io/still-alive/>** — the checker
+checks any mint live. The page is static (GitHub Pages, `gh-pages`
+branch: a copy of `public/` with the checker as the root page and the
+research dashboard at `dashboard.html`) and falls back to a small
+public backend at
 <https://still-alive-checker.leviabdul03.workers.dev> (a Cloudflare
 Worker, rate-limited to 20 checks/minute/IP with a 60-second per-mint
 cache; see `backend/`). Paste a mint and the verdict is computed from
-live CoinGecko data, labelled with its check time.
+live CoinGecko data, labelled with its check time. Deep links work:
+`?mint=<mint>` opens a verdict, `?q=pepe` opens the same-name
+comparison.
 
 To run everything yourself, no dependencies to install — Python 3.11+
 standard library only.

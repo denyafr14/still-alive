@@ -1,6 +1,6 @@
 # Still Alive? — Long Tail submission draft (Consumer Apps, clean)
 
-Placeholders to fill before submitting: live demo URL, video URL.
+Placeholder to fill before submitting: video URL.
 
 ## Project name
 
@@ -48,7 +48,8 @@ alive? Paste a mint address. You get one verdict card:
   for a dead one. Quote only, never a transaction.
 - Same-name comparison: type a name (pepe, cat, dog) and every Solana
   token carrying that name lines up side by side, up to eight, each
-  with the same verdict and the components visible: reserve, volume,
+  with the same verdict and the components visible: market cap (or FDV,
+  labelled as FDV when market cap is not returned), reserve, volume,
   age, origin, holders, socials listed, earliest of the group marked.
   When a name booms and copycats deploy under it, this shows which
   ones are still alive. No invented score, not a ranking of what to
@@ -129,6 +130,6 @@ Deny Afriyanto — X @bapaknyalord
 
 ## Links
 
-- Live demo: <TODO: live demo URL>
+- Live demo: https://denyafr14.github.io/still-alive/
 - GitHub repo: https://github.com/denyafr14/still-alive
 - Demo video (≤ 3 min): <TODO: video URL>
