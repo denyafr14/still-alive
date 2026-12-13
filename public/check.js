@@ -94,10 +94,55 @@
   }
   function hideFormError() { formError.classList.add("hidden"); }
 
-  function numberCell(label, value, sub) {
-    return '<div class="number-cell"><div class="number-label">' + esc(label) +
-      '</div><div class="number-value">' + esc(value) + "</div>" +
-      (sub ? '<div class="number-sub">' + esc(sub) + "</div>" : "") + "</div>";
+  function ledgerRow(label, value) {
+    return '<div class="ledger-row"><span class="ledger-label">' +
+      esc(label) + '</span><span class="leader" aria-hidden="true"></span>' +
+      '<span class="ledger-value">' + esc(value) + "</span></div>";
+  }
+
+  function fmtInt(value) {
+    return value == null || isNaN(value) ? null
+      : Math.round(value).toLocaleString("en-US");
+  }
+
+  function fmtChange(value) {
+    if (value == null || isNaN(value)) return null;
+    var sign = value > 0 ? "+" : "";
+    var digits = Math.abs(value) < 0.1 && value !== 0 ? 2 : 1;
+    return sign + value.toFixed(digits) + "%";
+  }
+
+  function fmtPct1(value) {
+    return value == null || isNaN(value) ? null : value.toFixed(1) + "%";
+  }
+
+  function socialsLine(socials) {
+    if (!socials) return "";
+    var links = [];
+    (socials.websites || []).forEach(function (url) {
+      if (/^https?:\/\//.test(url)) {
+        links.push('<a href="' + esc(url) + '" target="_blank" ' +
+          'rel="noopener noreferrer">' +
+          esc(url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) +
+          "</a>");
+      }
+    });
+    if (/^[A-Za-z0-9_]{1,30}$/.test(socials.twitter_handle || "")) {
+      links.push('<a href="https://x.com/' + esc(socials.twitter_handle) +
+        '" target="_blank" rel="noopener noreferrer">X @' +
+        esc(socials.twitter_handle) + "</a>");
+    }
+    if (/^[A-Za-z0-9_]{1,40}$/.test(socials.telegram_handle || "")) {
+      links.push('<a href="https://t.me/' + esc(socials.telegram_handle) +
+        '" target="_blank" rel="noopener noreferrer">Telegram @' +
+        esc(socials.telegram_handle) + "</a>");
+    }
+    if (/^https?:\/\//.test(socials.discord_url || "")) {
+      links.push('<a href="' + esc(socials.discord_url) +
+        '" target="_blank" rel="noopener noreferrer">Discord</a>');
+    }
+    return links.length
+      ? '<p class="socials-line">' + links.join(" · ") + "</p>" : "";
   }
 
   function renderVerdict(v, mode, capturedAt) {
@@ -109,9 +154,8 @@
     html += '<article class="verdict-card status-' + esc(v.status) + '">';
 
     if (mode === "sample") {
-      html += '<p class="sample-banner">Sample verdict, captured ' +
-        esc(fmtDocTime(capturedAt)) + ". Paste the mint above for a " +
-        "live check.</p>";
+      html += '<p class="sample-banner">Sample, captured ' +
+        esc(fmtDocTime(capturedAt)) + ". Paste a mint for a live check.</p>";
     }
 
     var filedIso = mode === "sample" ? capturedAt : v.checked_at;
@@ -139,63 +183,122 @@
         esc(v.mint) + '">' + esc(shortMint(v.mint)) + "</span>" +
       '<button type="button" class="copy-btn" data-copy="' + esc(v.mint) +
         '">copy</button></div>' +
+      socialsLine(v.socials) +
       "</div></div>";
 
-    if (origin) {
-      html += '<p class="origin-line">Origin: <strong>' +
-        esc(origin.dex_label || origin.dex_id || "unknown") + "</strong>" +
-        (origin.is_launchpad ? " (launchpad)" : "") +
-        " · oldest indexed pool <strong>" + esc(fmtAge(origin.age_days)) +
-        " old</strong> · " + esc(origin.pools_returned) +
-        (origin.pools_returned === 1 ? " pool" : " pools") + " indexed" +
-        (origin.pools_capped
-          ? " (the endpoint caps at 20, so the age is a floor, " +
-            "not the launch time)" : "");
-      if (launchpad) {
-        if (launchpad.completed) {
-          html += ' · <span class="grad">graduated</span>' +
-            (launchpad.completed_at
-              ? " " + esc(fmtTime(launchpad.completed_at).slice(0, 10)) : "");
-        } else if (launchpad.graduation_percentage != null) {
-          html += " · bonding curve " +
-            esc(Number(launchpad.graduation_percentage).toFixed(1)) +
-            "% to graduation";
-        }
-      }
-      html += "</p>";
-    } else if (v.status === "not-indexed") {
-      html += '<p class="origin-line">No pools in the CoinGecko index. ' +
-        "In our 5–12 October cohort, about 99.85% of launches had " +
-        "vanished from the index by day 30. This is what dead looks " +
-        "like.</p>";
+    if (v.status === "not-indexed") {
+      html += '<p class="origin-line">No pools in the CoinGecko index.</p>';
     }
 
-    html += '<div class="numbers-grid">';
-    html += numberCell("Liquidity, total reserve",
-      fmtUsd(liq.total_reserve_in_usd),
-      liq.main_pool ? "main pool: " + (liq.main_pool.dex_label || "") : "");
-    html += numberCell("Volume, last 24 hours", fmtUsd(liq.volume_h24_usd),
-      liq.volume_h24_usd === 0 ? "nobody traded in 24 hours" : "");
-    html += numberCell("Price", fmtPrice(token.price_usd), "");
+    var rows = [];
+    function row(label, value) {
+      if (value != null && value !== "") rows.push([label, value]);
+    }
+    var mainPool = liq.main_pool || {};
+    var change = mainPool.price_change_percentage || {};
+    var txns = mainPool.transactions_h24 || {};
+    if (token.price_usd != null) row("Price", fmtPrice(token.price_usd));
+    var changeParts = [];
+    [["1h", change.h1], ["6h", change.h6], ["24h", change.h24]]
+      .forEach(function (pair) {
+        var f = fmtChange(pair[1]);
+        if (f) changeParts.push(f + " " + pair[0]);
+      });
+    row("Price change, main pool", changeParts.join(" · "));
     if (token.market_cap_usd != null) {
-      html += numberCell("Market cap", fmtUsd(token.market_cap_usd), "");
-    } else {
-      html += numberCell("FDV", fmtUsd(token.fdv_usd), "");
+      row("Market cap", fmtUsd(token.market_cap_usd));
     }
-    html += numberCell("Holders",
-      v.holders && v.holders.count != null
-        ? Number(v.holders.count).toLocaleString("en-US")
-        : "not available",
-      v.holders && v.holders.top10_percentage != null
-        ? "top 10 hold " + Number(v.holders.top10_percentage).toFixed(1) + "%"
-        : "");
-    html += numberCell("GT score",
-      v.gt_score ? String(Math.round(v.gt_score.score)) + " / 100"
-                 : "not available",
-      "CoinGecko's own score, not ours");
-    html += "</div>";
+    if (token.fdv_usd != null) row("FDV", fmtUsd(token.fdv_usd));
+    if (liq.total_reserve_in_usd != null) {
+      row("Liquidity, total reserve", fmtUsd(liq.total_reserve_in_usd));
+    }
+    if (liq.volume_h24_usd != null) {
+      row("Volume, 24h", fmtUsd(liq.volume_h24_usd));
+    }
+    if (txns.buys != null || txns.sells != null) {
+      row("Buys / sells, 24h",
+        (fmtInt(txns.buys) || "0") + " / " + (fmtInt(txns.sells) || "0"));
+    }
+    if (origin) {
+      row("Origin", (origin.dex_label || origin.dex_id || "") +
+        (origin.is_launchpad ? " (launchpad)" : ""));
+      if (origin.age_days != null) {
+        row("Age, oldest indexed pool", fmtAge(origin.age_days));
+      }
+    }
+    if (launchpad) {
+      if (launchpad.completed) {
+        row("Graduation", "graduated" + (launchpad.completed_at
+          ? " " + fmtTime(launchpad.completed_at).slice(0, 10) : ""));
+      } else if (launchpad.graduation_percentage != null) {
+        row("Graduation",
+          Number(launchpad.graduation_percentage).toFixed(1) +
+          "% to graduation");
+      }
+    }
+    if (mainPool.dex_label || mainPool.dex_id) {
+      var mainParts = [mainPool.dex_label || mainPool.dex_id];
+      if (mainPool.reserve_in_usd != null) {
+        mainParts.push(fmtUsd(mainPool.reserve_in_usd));
+      }
+      if (mainPool.reserve_share_percentage != null) {
+        mainParts.push(fmtPct1(mainPool.reserve_share_percentage) +
+          " of indexed reserve");
+      }
+      row("Main pool", mainParts.join(" · "));
+    }
+    if (liq.pools_returned) {
+      row("Pools indexed", String(liq.pools_returned) +
+        (origin && origin.pools_capped ? " (endpoint cap)" : ""));
+    }
+    if (v.holders && v.holders.count != null) {
+      row("Holders", fmtInt(v.holders.count));
+    }
+    if (v.holders && v.holders.top10_percentage != null) {
+      row("Top 10 hold", fmtPct1(v.holders.top10_percentage));
+    }
+    var dist = v.holders && v.holders.distribution_percentage;
+    if (dist) {
+      var distParts = [];
+      [["top 10", dist.top_10], ["11–20", dist["11_20"]],
+       ["21–40", dist["21_40"]], ["rest", dist.rest]]
+        .forEach(function (pair) {
+          var f = fmtPct1(pair[1]);
+          if (f) distParts.push(pair[0] + " " + f);
+        });
+      if (distParts.length > 1) row("Holder spread", distParts.join(" · "));
+    }
+    if (v.developer) {
+      var devParts = [];
+      if (v.developer.holding_percentage != null) {
+        devParts.push(fmtPct1(v.developer.holding_percentage));
+      }
+      if (v.developer.address_short) devParts.push(v.developer.address_short);
+      row("Developer holds", devParts.join(" · "));
+    }
+    if (v.gt_score) {
+      row("GT score, CoinGecko's own",
+        String(Math.round(v.gt_score.score)) + " / 100");
+      var gt = v.gt_score.details;
+      if (gt) {
+        var gtParts = [];
+        [["pool", gt.pool], ["trades", gt.transaction],
+         ["creation", gt.creation], ["info", gt.info],
+         ["holders", gt.holders]].forEach(function (pair) {
+          if (pair[1] != null) {
+            gtParts.push(pair[0] + " " + Math.round(pair[1]));
+          }
+        });
+        if (gtParts.length) row("GT score parts", gtParts.join(" · "));
+      }
+    }
+    if (rows.length) {
+      html += '<div class="ledger">';
+      rows.forEach(function (r) { html += ledgerRow(r[0], r[1]); });
+      html += "</div>";
+    }
 
-    html += '<div class="checklist"><h3>Survival checklist</h3>';
+    html += '<div class="checklist"><h3>Checklist</h3>';
     (v.checklist || []).forEach(function (item) {
       var mark = item.state === "pass" ? "✓"
         : item.state === "fail" ? "✗" : "—";
@@ -212,18 +315,18 @@
 
     var br = v.base_rates;
     if (br) {
-      html += '<div class="base-rates"><h3>Base rates: what usually happens</h3>' +
+      html += '<div class="base-rates"><h3>Base rates</h3>' +
         '<p class="base-funnel"><span>~' +
         Number(br.launched).toLocaleString("en-US") + " launched</span>" +
         '<span class="arrow">→</span><span>~' +
         Number(br.still_indexed_at_day30).toLocaleString("en-US") +
-        " still indexed at day 30</span>" +
+        " still indexed, day 30</span>" +
         '<span class="arrow">→</span><span>≤ ~' +
         Number(br.with_real_liquidity_at_most).toLocaleString("en-US") +
         ' with real liquidity</span><span class="big">' +
         esc(br.upper_bound_label) + "</span></p>" +
         '<table class="base-table"><thead><tr><th>Launchpad</th>' +
-        '<th class="num">Passed the rule / still indexed, day 30</th>' +
+        '<th class="num">Passed / still indexed, day 30</th>' +
         "</tr></thead><tbody>";
       (br.per_launchpad_survivors_only || []).forEach(function (row) {
         html += "<tr><td>" + esc(row.label) +
@@ -260,9 +363,8 @@
   }
 
   function renderLoading(mint) {
-    cardBox.innerHTML = '<div class="loading-card">Pulling the file ' +
-      'for <span class="mono">' + esc(shortMint(mint)) +
-      "</span> and checking it against the index…</div>";
+    cardBox.innerHTML = '<div class="loading-card">Checking ' +
+      '<span class="mono">' + esc(shortMint(mint)) + "</span>…</div>";
     section.classList.remove("hidden");
   }
 
@@ -288,13 +390,12 @@
   function checkFailed(mint, message) {
     setBusy(false);
     if (samples[mint]) {
-      showNotice(message + " Showing the bundled sample verdict for " +
-        "this mint instead.");
+      showNotice(message + " Showing the sample instead.");
       renderVerdict(samples[mint].verdict, "sample",
         samples[mint].captured_at);
     } else {
       section.classList.add("hidden");
-      showNotice(message + " The sample verdicts above still work.");
+      showNotice(message);
     }
   }
 
@@ -327,8 +428,7 @@
         checkFailed(mint, message);
       })
       .catch(function () {
-        checkFailed(mint, "Live check unreachable — neither a local " +
-          "server nor the hosted backend answered.");
+        checkFailed(mint, "Live check unreachable. Try again in a minute.");
       });
   }
 
@@ -336,8 +436,7 @@
     event.preventDefault();
     var mint = input.value.trim();
     if (!MINT_RE.test(mint)) {
-      showFormError("That does not look like a Solana mint address " +
-        "(base58, 32–44 characters).");
+      showFormError("Not a Solana mint address (base58, 32–44 characters).");
       return;
     }
     hideFormError();
@@ -374,8 +473,7 @@
       })
       .catch(function () {
         chipsBox.innerHTML = "";
-        showNotice("Sample verdicts could not be loaded. Live checks " +
-          "above still work.");
+        showNotice("Samples failed to load. Live checks still work.");
       });
   }
 

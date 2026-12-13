@@ -26,8 +26,12 @@ Enter a mint, get a verdict in seconds:
 - **Where it came from** — launchpad origin (Pump.fun, Meteora DBC,
   Raydium LaunchLab, Boop.fun) or plain DEX, age of its oldest indexed
   pool, and graduation state if it launched on a bonding curve.
-- **The numbers** — liquidity (total reserve), 24h volume, price, market
-  cap, holder count.
+- **The detail ledger** — price and 1h/6h/24h change, market cap, FDV,
+  liquidity, 24h volume, buys/sells, origin and age, graduation, main
+  pool and its share of indexed reserve, pools indexed, holders and
+  their spread, developer holding, GT score with its parts, and social
+  links when CoinGecko has them. Absent fields are hidden, never
+  invented.
 - **A transparent checklist**, each item showing the actual value: still
   indexed, liquidity ≥ $1,000, 24h volume > $0, mint authority renounced,
   freeze authority renounced, honeypot flag, developer holding, top-10

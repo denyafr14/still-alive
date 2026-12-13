@@ -70,11 +70,8 @@ const BASE_RATES = {
     {"dex": "raydium-launchlab", "label": "Raydium LaunchLab",
      "passed": 7, "indexed": 13},
   ],
-  "caveat": ("Survivors-only: the CoinGecko index is live and dead pools " +
-             "vanish from it, so per-launchpad rates are the share of " +
-             "still-indexed pools passing the rule at day 30 — not cohort " +
-             "survival. The honest day-30 headline is the upper bound: " +
-             "at most ~241 of ~329,700 launches still had real liquidity."),
+  "caveat": ("Survivors-only: share of still-indexed pools passing at " +
+             "day 30, not cohort survival."),
 };
 
 /* ------------------------------------------------------------------ */
@@ -126,15 +123,33 @@ function dexId(pool) {
 function poolView(pool) {
   const a = isDict(pool.attributes) ? pool.attributes : {};
   const volume = isDict(a.volume_usd) ? a.volume_usd : null;
+  const change = isDict(a.price_change_percentage)
+    ? a.price_change_percentage : {};
+  const txns = isDict(a.transactions) ? a.transactions : {};
+  const txnsH24 = isDict(txns.h24) ? txns.h24 : {};
   const id = dexId(pool);
   return {
     "name": get(a, "name"),
+    "address": get(a, "address"),
     "dex_id": id,
     "dex_label": id in DEX_LABELS ? DEX_LABELS[id] : id,
     "created_at": get(a, "pool_created_at"),
     "reserve_in_usd": num(get(a, "reserve_in_usd")),
+    "reserve_share_percentage": null, // filled in computeVerdict
     "volume_h24_usd": volume ? num(get(volume, "h24")) : null,
     "fdv_usd": num(get(a, "fdv_usd")),
+    "price_change_percentage": {
+      "h1": num(get(change, "h1")),
+      "h6": num(get(change, "h6")),
+      "h24": num(get(change, "h24")),
+    },
+    "transactions_h24": {
+      "buys": num(get(txnsH24, "buys")),
+      "sells": num(get(txnsH24, "sells")),
+      "buyers": num(get(txnsH24, "buyers")),
+      "sellers": num(get(txnsH24, "sellers")),
+      "unique_traders": num(get(txnsH24, "unique_traders")),
+    },
   };
 }
 
@@ -258,6 +273,16 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     }
   }
 
+  // Share of the indexed pools' reserve (token total can disagree with
+  // pool reserves, so the pool sum is the honest denominator).
+  const poolsReserve = pools.reduce(
+    (sum, p) => sum + (p.reserve_in_usd || 0), 0);
+  if (mainPool !== null && poolsReserve > 0 &&
+      mainPool.reserve_in_usd !== null) {
+    mainPool.reserve_share_percentage =
+      mainPool.reserve_in_usd / poolsReserve * 100;
+  }
+
   let origin = null;
   if (oldestPool !== null) {
     origin = {
@@ -291,17 +316,17 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
   // --- age milestone ---
   let milestone;
   if (status === "not-indexed") {
-    milestone = "Not in the index — dead or invisible";
+    milestone = "Not in the index";
   } else if (ageDays === null) {
     milestone = "Age not available from indexed pools";
   } else if (ageDays < 1) {
-    milestone = "Newborn — untested";
+    milestone = "Newborn, untested";
   } else if (status === "alive" && ageDays >= 30) {
     milestone = "Survived day 30";
   } else if (status === "alive" && ageDays >= 7) {
     milestone = "Survived day 7";
   } else if (status === "alive") {
-    milestone = "Alive — the day 7 test is still ahead";
+    milestone = "Alive, day 7 still ahead";
   } else if (ageDays >= 30) {
     milestone = "Reached day 30 without real liquidity";
   } else if (ageDays >= 7) {
@@ -317,11 +342,11 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     indexed ? "pass" : "fail",
     indexed ? "yes" : "no",
     indexed ? null
-            : "Dead tokens vanish from the live index — absence is the finding."));
+            : "Dead tokens vanish from the index."));
   if (reserve === null) {
     checklist.push(check(
       "liquidity", "Liquidity >= $1,000", "na", "not available",
-      "Missing reserve counts as failure in the study rule."));
+      "Missing data fails the rule."));
   } else {
     checklist.push(check(
       "liquidity", "Liquidity >= $1,000",
@@ -331,14 +356,14 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
   if (volumeH24 === null) {
     checklist.push(check(
       "volume", "24h volume > $0", "na", "not available",
-      "Missing volume counts as failure in the study rule."));
+      "Missing data fails the rule."));
   } else {
     checklist.push(check(
       "volume", "24h volume > $0",
       volumeH24 > 0 ? "pass" : "fail",
       fmtUsd(volumeH24) + " in 24h",
       volumeH24 === 0 && reserve !== null && reserve >= DYING_FLOOR_USD
-        ? "Zombie liquidity: money parked, nobody trading." : null));
+        ? "Parked money, no trades." : null));
   }
 
   function authorityCheck(itemId, label, field) {
@@ -383,7 +408,7 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     checklist.push(check(
       "honeypot", "Not flagged as honeypot", "na",
       honeypot.trim().toLowerCase(),
-      "CoinGecko has not classified this token."));
+      "Not classified by CoinGecko."));
   } else {
     checklist.push(check(
       "honeypot", "Not flagged as honeypot", "na", "not available"));
@@ -420,6 +445,54 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
   }
 
   const gtScore = num(get(info, "gt_score"));
+  const gtDetailsRaw = get(info, "gt_score_details");
+  let gtDetails = null;
+  if (isDict(gtDetailsRaw) && Object.keys(gtDetailsRaw).length > 0) {
+    gtDetails = {};
+    for (const key of ["pool", "transaction", "creation", "info",
+                       "holders"]) {
+      gtDetails[key] = num(get(gtDetailsRaw, key));
+    }
+  }
+
+  let distributionDetail = null;
+  if (isDict(distribution) && Object.keys(distribution).length > 0) {
+    distributionDetail = {};
+    for (const key of ["top_10", "11_20", "21_40", "rest"]) {
+      distributionDetail[key] = num(get(distribution, key));
+    }
+  }
+
+  let devAddress = get(info, "developer_address");
+  if (typeof devAddress !== "string" || !devAddress.trim()) {
+    devAddress = null;
+  }
+  let developer = null;
+  if (devAddress !== null || devPct !== null) {
+    developer = {
+      "address": devAddress,
+      "address_short": shortAddr(devAddress),
+      "holding_percentage": devPct,
+    };
+  }
+
+  const websitesRaw = get(info, "websites");
+  const websites = Array.isArray(websitesRaw)
+    ? websitesRaw.filter((w) => typeof w === "string" && w.trim()) : [];
+  function handleOrNull(field) {
+    const value = get(info, field);
+    return typeof value === "string" && value.trim() ? value : null;
+  }
+  let socials = {
+    "websites": websites,
+    "twitter_handle": handleOrNull("twitter_handle"),
+    "telegram_handle": handleOrNull("telegram_handle"),
+    "discord_url": handleOrNull("discord_url"),
+  };
+  if (!Object.values(socials).some((v) =>
+        Array.isArray(v) ? v.length > 0 : v !== null)) {
+    socials = null;
+  }
 
   return {
     "mint": mint,
@@ -432,8 +505,8 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
       "not-indexed": "NOT INDEXED",
     }[status],
     "milestone": milestone,
-    "rule": ("Alive iff still indexed AND total reserve >= $1,000 AND " +
-             "24h volume > $0. Missing data counts as failure."),
+    "rule": ("Alive = still indexed + reserve >= $1,000 + traded in " +
+             "24h. Missing data fails."),
     "token": Object.keys(token).length > 0 ? {
       "name": get(token, "name"),
       "symbol": get(token, "symbol"),
@@ -453,10 +526,14 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     "holders": Object.keys(holders).length > 0 ? {
       "count": get(holders, "count"),
       "top10_percentage": top10Pct,
+      "distribution_percentage": distributionDetail,
       "last_updated": get(holders, "last_updated"),
     } : null,
+    "developer": developer,
+    "socials": socials,
     "gt_score": gtScore !== null ? {
       "score": gtScore,
+      "details": gtDetails,
       "label": "CoinGecko GT score (CoinGecko's own score, not ours)",
     } : null,
     "checklist": checklist,

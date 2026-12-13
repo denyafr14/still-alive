@@ -32,25 +32,20 @@
     <span class="mast-sub">the token obituaries</span>
   </div>
   <div class="mast-right">
-    <a class="nav-link" href="index.html">Launchpad Survival, the research pages →</a>
+    <a class="nav-link" href="index.html">Research →</a>
     <span class="attrib"><span class="dot" aria-hidden="true"></span>Data by CoinGecko API</span>
   </div>
 </header>
 <div class="dateline">
-  <span>Solana launchpads, checked one mint at a time</span>
-  <span>First filed 13 December 2026</span>
+  <span>Solana launchpads</span>
+  <span>13 December 2026</span>
 </div>
 
 <main class="checker-main">
   <section class="checker-hero">
-    <p class="kicker">Most launchpad tokens are dead within the month.
-      This page checks yours.</p>
     <h1 class="checker-title">Still <em>Alive?</em></h1>
-    <p class="checker-tagline">Paste a Solana token mint. We look at whether
-      it is still in the CoinGecko index, still holding real liquidity, and
-      still trading. That is the same rule we measured on roughly
-      <strong>330,000 launchpad launches</strong>. Almost none of them
-      passed at day 30.</p>
+    <p class="checker-tagline">Most launchpad tokens die within the month.
+      Paste a mint and check yours.</p>
     <p class="margin-note" aria-hidden="true">spoiler: it usually isn't</p>
 
     <form id="check-form" class="check-form" autocomplete="off">
@@ -66,7 +61,7 @@
     <p id="form-error" class="form-error hidden" role="alert"></p>
 
     <div class="sample-row">
-      <span class="sample-label">Three from the files:</span>
+      <span class="sample-label">Examples:</span>
       <div id="sample-chips" class="chips"></div>
     </div>
     <p id="mode-notice" class="mode-notice hidden" role="status"></p>
@@ -78,42 +73,21 @@
 
   <section class="how">
     <h2>How we <em>call it</em></h2>
-    <div class="how-grid">
-      <div class="how-card">
-        <h3>The rule</h3>
-        <p>A token counts as <strong>alive</strong> if it is still in the
-          CoinGecko index, its total reserve is at least <strong>$1,000</strong>,
-          and somebody traded it in the last 24 hours. Missing data counts
-          against the token, never as unknown. Money parked in the pool
-          with no trades is <strong>dying</strong>. Under $100 of reserve
-          is <strong>dead</strong>.</p>
-      </div>
-      <div class="how-card">
-        <h3>Missing from the index is also an answer</h3>
-        <p>The CoinGecko index only lists pools that still exist. Dead ones
-          vanish from it. Of the roughly <strong>329,700</strong> tokens
-          launched in our 5–12 October cohort, about <strong>494</strong>
-          were still indexed at day 30, and at most <strong>241</strong>
-          still had real liquidity. That is <strong>≤ ~0.07%</strong>.
-          If your token is not in the index, the absence is the finding.</p>
-      </div>
-      <div class="how-card">
-        <h3>No made-up score</h3>
-        <p>We do not invent a survival probability. You get the verdict, the
-          checklist with the actual values filled in, and the base rates we
-          measured, labelled survivors-only where that is what they are.
-          The GT score on the certificate is CoinGecko's own, and it says
-          so.</p>
-      </div>
-    </div>
-    <p class="how-more">The full cohort study, decay curve and method are
-      in the research pages: <a href="index.html">Launchpad Survival</a>.</p>
+    <p class="how-rule"><strong>Alive</strong> = still indexed + reserve
+      ≥ $1,000 + traded in 24h. Missing data fails.</p>
+    <ul class="how-lines">
+      <li><strong>Dying:</strong> money parked, no trades.
+        <strong>Dead:</strong> reserve under $100.</li>
+      <li><strong>Not indexed:</strong> gone from the live index.
+        That is the finding.</li>
+      <li>No invented score. Verdict, checklist, measured base rates.</li>
+    </ul>
+    <p class="how-more"><a href="index.html">Full study: Launchpad Survival →</a></p>
   </section>
 </main>
 
 <footer class="checker-footer">
-  <p>Data by CoinGecko API</p>
-  <p class="disclaimer">A research tool. Not investment advice.</p>
+  <p>Data by CoinGecko API · Research tool, not investment advice.</p>
 </footer>
 
 <script src="check.js"></script>

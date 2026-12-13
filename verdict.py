@@ -60,11 +60,8 @@ BASE_RATES = {
         {"dex": "raydium-launchlab", "label": "Raydium LaunchLab",
          "passed": 7, "indexed": 13},
     ],
-    "caveat": ("Survivors-only: the CoinGecko index is live and dead pools "
-               "vanish from it, so per-launchpad rates are the share of "
-               "still-indexed pools passing the rule at day 30 — not cohort "
-               "survival. The honest day-30 headline is the upper bound: "
-               "at most ~241 of ~329,700 launches still had real liquidity."),
+    "caveat": ("Survivors-only: share of still-indexed pools passing at "
+               "day 30, not cohort survival."),
 }
 
 
@@ -106,14 +103,33 @@ def _dex_id(pool):
 def _pool_view(pool):
     attrs = pool.get("attributes") or {}
     volume = attrs.get("volume_usd") or {}
+    change = attrs.get("price_change_percentage")
+    change = change if isinstance(change, dict) else {}
+    txns = attrs.get("transactions")
+    txns_h24 = txns.get("h24") if isinstance(txns, dict) else None
+    txns_h24 = txns_h24 if isinstance(txns_h24, dict) else {}
     return {
         "name": attrs.get("name"),
+        "address": attrs.get("address"),
         "dex_id": _dex_id(pool),
         "dex_label": DEX_LABELS.get(_dex_id(pool), _dex_id(pool)),
         "created_at": attrs.get("pool_created_at"),
         "reserve_in_usd": _num(attrs.get("reserve_in_usd")),
+        "reserve_share_percentage": None,  # filled in compute_verdict
         "volume_h24_usd": _num(volume.get("h24")) if isinstance(volume, dict) else None,
         "fdv_usd": _num(attrs.get("fdv_usd")),
+        "price_change_percentage": {
+            "h1": _num(change.get("h1")),
+            "h6": _num(change.get("h6")),
+            "h24": _num(change.get("h24")),
+        },
+        "transactions_h24": {
+            "buys": _num(txns_h24.get("buys")),
+            "sells": _num(txns_h24.get("sells")),
+            "buyers": _num(txns_h24.get("buyers")),
+            "sellers": _num(txns_h24.get("sellers")),
+            "unique_traders": _num(txns_h24.get("unique_traders")),
+        },
     }
 
 
@@ -193,6 +209,16 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
             oldest_pool, oldest_at = min(dated, key=lambda pt: pt[1])
             age_days = max(0.0, (now - oldest_at).total_seconds() / 86400)
 
+    # Share of the indexed pools' reserve (token total can disagree with
+    # pool reserves, so the pool sum is the honest denominator).
+    pools_reserve = 0.0
+    for pool in pools:  # naive order, matches worker.js reduce exactly
+        pools_reserve += pool["reserve_in_usd"] or 0
+    if main_pool is not None and pools_reserve > 0 and \
+            main_pool["reserve_in_usd"] is not None:
+        main_pool["reserve_share_percentage"] = \
+            main_pool["reserve_in_usd"] / pools_reserve * 100
+
     origin = None
     if oldest_pool is not None:
         origin = {
@@ -221,17 +247,17 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
 
     # --- age milestone ---
     if status == "not-indexed":
-        milestone = "Not in the index — dead or invisible"
+        milestone = "Not in the index"
     elif age_days is None:
         milestone = "Age not available from indexed pools"
     elif age_days < 1:
-        milestone = "Newborn — untested"
+        milestone = "Newborn, untested"
     elif status == "alive" and age_days >= 30:
         milestone = "Survived day 30"
     elif status == "alive" and age_days >= 7:
         milestone = "Survived day 7"
     elif status == "alive":
-        milestone = "Alive — the day 7 test is still ahead"
+        milestone = "Alive, day 7 still ahead"
     elif age_days >= 30:
         milestone = "Reached day 30 without real liquidity"
     elif age_days >= 7:
@@ -246,11 +272,11 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
         "pass" if indexed else "fail",
         "yes" if indexed else "no",
         None if indexed else
-        "Dead tokens vanish from the live index — absence is the finding."))
+        "Dead tokens vanish from the index."))
     if reserve is None:
         checklist.append(_check(
             "liquidity", "Liquidity >= $1,000", "na", "not available",
-            "Missing reserve counts as failure in the study rule."))
+            "Missing data fails the rule."))
     else:
         checklist.append(_check(
             "liquidity", "Liquidity >= $1,000",
@@ -259,13 +285,13 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
     if volume_h24 is None:
         checklist.append(_check(
             "volume", "24h volume > $0", "na", "not available",
-            "Missing volume counts as failure in the study rule."))
+            "Missing data fails the rule."))
     else:
         checklist.append(_check(
             "volume", "24h volume > $0",
             "pass" if volume_h24 > 0 else "fail",
             _fmt_usd(volume_h24) + " in 24h",
-            "Zombie liquidity: money parked, nobody trading."
+            "Parked money, no trades."
             if volume_h24 == 0 and reserve is not None
             and reserve >= DYING_FLOOR_USD else None))
 
@@ -307,7 +333,7 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
         checklist.append(_check(
             "honeypot", "Not flagged as honeypot", "na",
             honeypot.strip().lower(),
-            "CoinGecko has not classified this token."))
+            "Not classified by CoinGecko."))
     else:
         checklist.append(_check(
             "honeypot", "Not flagged as honeypot", "na", "not available"))
@@ -340,6 +366,47 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
             _fmt_pct(top10_pct) + " in top 10 wallets"))
 
     gt_score = _num(info.get("gt_score"))
+    gt_details_raw = info.get("gt_score_details")
+    gt_details = None
+    if isinstance(gt_details_raw, dict) and gt_details_raw:
+        gt_details = {key: _num(gt_details_raw.get(key)) for key in
+                      ("pool", "transaction", "creation", "info", "holders")}
+
+    distribution_detail = None
+    if isinstance(distribution, dict) and distribution:
+        distribution_detail = {
+            key: _num(distribution.get(key))
+            for key in ("top_10", "11_20", "21_40", "rest")}
+
+    dev_address = info.get("developer_address")
+    if not isinstance(dev_address, str) or not dev_address.strip():
+        dev_address = None
+    developer = None
+    if dev_address is not None or dev_pct is not None:
+        developer = {
+            "address": dev_address,
+            "address_short": _short(dev_address),
+            "holding_percentage": dev_pct,
+        }
+
+    websites = info.get("websites")
+    websites = [w for w in websites
+                if isinstance(w, str) and w.strip()] \
+        if isinstance(websites, list) else []
+    socials = {
+        "websites": websites,
+        "twitter_handle": info.get("twitter_handle")
+            if isinstance(info.get("twitter_handle"), str)
+            and info.get("twitter_handle").strip() else None,
+        "telegram_handle": info.get("telegram_handle")
+            if isinstance(info.get("telegram_handle"), str)
+            and info.get("telegram_handle").strip() else None,
+        "discord_url": info.get("discord_url")
+            if isinstance(info.get("discord_url"), str)
+            and info.get("discord_url").strip() else None,
+    }
+    if not any(socials.values()):
+        socials = None
 
     return {
         "mint": mint,
@@ -353,8 +420,8 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
             "not-indexed": "NOT INDEXED",
         }[status],
         "milestone": milestone,
-        "rule": ("Alive iff still indexed AND total reserve >= $1,000 AND "
-                 "24h volume > $0. Missing data counts as failure."),
+        "rule": ("Alive = still indexed + reserve >= $1,000 + traded in "
+                 "24h. Missing data fails."),
         "token": {
             "name": token.get("name"),
             "symbol": token.get("symbol"),
@@ -374,10 +441,14 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None):
         "holders": {
             "count": holders.get("count"),
             "top10_percentage": top10_pct,
+            "distribution_percentage": distribution_detail,
             "last_updated": holders.get("last_updated"),
         } if holders else None,
+        "developer": developer,
+        "socials": socials,
         "gt_score": {
             "score": gt_score,
+            "details": gt_details,
             "label": "CoinGecko GT score (CoinGecko's own score, not ours)",
         } if gt_score is not None else None,
         "checklist": checklist,
