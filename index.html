@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Still Alive? — Solana token survival checker</title>
+<meta name="description" content="Paste a Solana token mint and get its survival verdict, backed by cohort research on ~330,000 launchpad tokens. Data by CoinGecko API.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Still Alive? — Solana token survival checker">
+<meta property="og:description" content="Paste a Solana token mint and get its survival verdict, backed by cohort research on ~330,000 launchpad tokens. Data by CoinGecko API.">
+<meta property="og:image" content="https://raw.githubusercontent.com/denyafr14/still-alive/main/public/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Still Alive? — Solana token survival checker">
+<meta name="twitter:description" content="Paste a Solana token mint and get its survival verdict, backed by cohort research on ~330,000 launchpad tokens. Data by CoinGecko API.">
+<meta name="twitter:image" content="https://raw.githubusercontent.com/denyafr14/still-alive/main/public/og.png">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💀</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..900,0..100,0..1;1,9..144,300..900,0..100,0..1&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Special+Elite&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="paper.css">
+<link rel="stylesheet" href="check.css">
+</head>
+<body class="checker">
+
+<!-- Ink erosion for the rubber stamp: turbulence displaces the edges so
+     no two letters sit quite straight, the way a real stamp lands. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="ink-rough" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.045"
+        numOctaves="3" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.2"/>
+    </filter>
+  </defs>
+</svg>
+
+<header class="masthead checker-masthead">
+  <div class="mast-left">
+    <span class="wordmark">Still <em>Alive?</em></span>
+    <span class="mast-div" aria-hidden="true"></span>
+    <span class="mast-sub">the token obituaries</span>
+  </div>
+  <div class="mast-right">
+    <span class="hack-badge">Built for CoinGecko × Superteam Long Tail</span>
+    <a class="nav-link" href="dashboard.html">Research →</a>
+    <span class="attrib"><span class="dot" aria-hidden="true"></span>Data by CoinGecko API</span>
+  </div>
+</header>
+<div class="dateline">
+  <span>Solana launchpads</span>
+  <span>13 December 2026</span>
+</div>
+
+<main class="checker-main">
+  <section class="checker-hero">
+    <h1 class="checker-title">Still <em>Alive?</em></h1>
+    <p class="checker-tagline">Most launchpad tokens die within the month.
+      Paste a mint and check yours.</p>
+    <p class="checker-note">A live check reads the token now — reserve at
+      or above $1,000 and volume above $0. It is not a day-30 verdict on
+      that token.</p>
+    <p class="margin-note" aria-hidden="true">spoiler: it usually isn't</p>
+
+    <form id="check-form" class="check-form" autocomplete="off">
+      <label class="form-label" for="mint-input">Mint address:</label>
+      <div class="form-row" id="single-row">
+        <input id="mint-input" class="mint-input mono" type="text"
+               placeholder="e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+               spellcheck="false" autocapitalize="off" autocorrect="off"
+               inputmode="text" enterkeyhint="search">
+        <button id="check-button" class="check-button" type="submit">Check</button>
+      </div>
+      <div id="batch-box" class="batch-box hidden">
+        <textarea id="batch-input" class="batch-input mono" rows="6"
+          placeholder="One mint per line. Links containing a mint work too."
+          spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+        <div class="batch-actions">
+          <button id="batch-button" class="check-button" type="submit">Check all</button>
+          <span class="batch-note">Checked one at a time. Limit: 20 checks
+            a minute, so at most 20 mints per batch.</span>
+        </div>
+      </div>
+      <p class="batch-toggle-row">
+        <button type="button" id="batch-toggle" class="batch-toggle">Check several mints at once</button>
+      </p>
+      <p class="wallet-row">
+        <button type="button" id="wallet-button" class="wallet-button">Connect wallet</button>
+        <span id="wallet-state" class="wallet-state hidden"></span>
+      </p>
+      <p class="wallet-note">Scan the tokens in your wallet.
+        Read-only. We never ask you to sign anything.</p>
+    </form>
+    <form id="compare-form" class="compare-form" autocomplete="off">
+      <label class="form-label" for="compare-input">Or compare a name:</label>
+      <div class="form-row">
+        <input id="compare-input" class="mint-input" type="text"
+               placeholder="e.g. pepe, cat, dog — every token with that name"
+               spellcheck="false" autocapitalize="off" autocorrect="off"
+               inputmode="text" enterkeyhint="search" maxlength="32">
+        <button id="compare-button" class="check-button" type="submit">Compare</button>
+      </div>
+      <p class="compare-note">When a name booms, copycats deploy under it.
+        This lines up the same-name tokens and shows which ones are still
+        alive. Not a ranking of what to buy.</p>
+    </form>
+    <div id="compare-results" class="compare-results" aria-live="polite"></div>
+    <p id="wallet-summary" class="wallet-summary hidden" role="status"></p>
+    <p id="batch-progress" class="batch-progress hidden" role="status"></p>
+    <div id="batch-results" class="batch-results"></div>
+    <p id="form-error" class="form-error hidden" role="alert"></p>
+
+    <div class="sample-row">
+      <span class="sample-label">Examples:</span>
+      <div id="sample-chips" class="chips"></div>
+    </div>
+    <p id="mode-notice" class="mode-notice hidden" role="status"></p>
+  </section>
+
+  <section id="verdict-section" class="verdict-section hidden" aria-live="polite">
+    <div id="verdict-card"></div>
+  </section>
+
+  <section class="how">
+    <h2>How we <em>call it</em></h2>
+    <p class="how-rule"><strong>Alive</strong> = still indexed + reserve
+      ≥ $1,000 + traded in 24h. Missing data fails.</p>
+    <ul class="how-lines">
+      <li><strong>Dying:</strong> money parked, no trades.
+        <strong>Dead:</strong> reserve under $100.</li>
+      <li><strong>Not indexed:</strong> gone from the live index.
+        That is the finding.</li>
+      <li>No invented score. Verdict, checklist, measured base rates.</li>
+    </ul>
+    <p class="how-more"><a href="dashboard.html">Full study: Launchpad Survival →</a></p>
+  </section>
+</main>
+
+<footer class="checker-footer">
+  <p>Data by CoinGecko API · <a href="https://github.com/denyafr14/still-alive">github.com/denyafr14/still-alive</a> · Research tool, not investment advice.</p>
+</footer>
+
+<script src="check.js"></script>
+</body>
+</html>
