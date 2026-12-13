@@ -238,7 +238,8 @@ checker.py           day-7 / day-30 survival evaluation (needs API key)
 verdict.py           Still Alive? verdict for one mint (pure computation)
 capture_samples.py   refresh public/sample-checks.json (needs API key)
 server.py            dashboard + checker server (/api/check needs API key)
-public/              check.html, check.js, check.css (Still Alive? checker)
+public/              paper.css (shared obituary-editorial identity)
+                     check.html, check.js, check.css (Still Alive? checker)
                      index.html, app.js, styles.css (cohort dashboard)
                      sample-checks.json (captured sample verdicts + raw data)
 docs/screenshots/    README screenshots
@@ -264,3 +265,6 @@ python3 server.py --port 8123   # then curl localhost:8123/api/health
 
 Data by CoinGecko API. Built for the Long Tail hackathon (CoinGecko API ×
 Superteam Earn), 1–15 December 2026.
+
+Type: Fraunces, IBM Plex Mono, Special Elite and Caveat, all SIL OFL,
+loaded from Google Fonts with local serif/mono fallbacks.

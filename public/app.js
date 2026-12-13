@@ -525,7 +525,7 @@
     if (!seed) { host.innerHTML = "<p class='note'>Decay data unavailable.</p>"; return; }
     var ages = seed.ages;
     var pads = ["pump-fun", "meteora-dbc", "raydium-launchlab"];
-    var colors = { "pump-fun": "#43E5A0", "meteora-dbc": "#7AA2FF", "raydium-launchlab": "#A6B0BE" };
+    var colors = { "pump-fun": "#1E6B3A", "meteora-dbc": "#2E4A8A", "raydium-launchlab": "#8A7F63" };
     var W = 640, H = 260, L = 64, R = 16, T = 20, B = 44;
     var logMin = -1, logMax = 3.5;
     function X(i) { return L + i * (W - L - R) / (ages.length - 1); }
@@ -536,15 +536,15 @@
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="presentation">';
     [0.1, 1, 10, 100, 1000].forEach(function (tick) {
       var y = Y(tick);
-      svg += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) + '" stroke="#1F2731" stroke-width="1"/>' +
-        '<text x="' + (L - 8) + '" y="' + (y + 4).toFixed(1) + '" fill="#6E7A8A" font-size="11" text-anchor="end">' + tick + '</text>';
+      svg += '<line x1="' + L + '" y1="' + y.toFixed(1) + '" x2="' + (W - R) + '" y2="' + y.toFixed(1) + '" stroke="#D8CBA9" stroke-width="1"/>' +
+        '<text x="' + (L - 8) + '" y="' + (y + 4).toFixed(1) + '" fill="#7C7460" font-size="11" text-anchor="end">' + tick + '</text>';
     });
-    svg += '<text x="16" y="' + (T + 4) + '" fill="#6E7A8A" font-size="11">indexed pools / hour (log scale)</text>';
+    svg += '<text x="16" y="' + (T + 4) + '" fill="#7C7460" font-size="11">indexed pools / hour (log scale)</text>';
     ages.forEach(function (a, i) {
       /* Last label sits at the right edge (X = W - R); middle anchor clips
          it ("30–37d" -> "30–37c"), so anchor the last label to its end. */
       var last = i === ages.length - 1;
-      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 12) + '" fill="#6E7A8A" font-size="11" text-anchor="' + (last ? "end" : "middle") + '">' + esc(a) + '</text>';
+      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 12) + '" fill="#7C7460" font-size="11" text-anchor="' + (last ? "end" : "middle") + '">' + esc(a) + '</text>';
     });
     pads.forEach(function (dex) {
       var vals = seed.indexed_per_hour[dex];
@@ -868,19 +868,19 @@
     });
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="presentation">';
     [0, 50, 100].forEach(function (g) {
-      svg += '<line x1="' + L + '" y1="' + Y(g).toFixed(1) + '" x2="' + (W - R) + '" y2="' + Y(g).toFixed(1) + '" stroke="#1F2731" stroke-width="1"/>' +
-        '<text x="' + (L - 4) + '" y="' + (Y(g) + 3).toFixed(1) + '" fill="#6E7A8A" font-size="9" text-anchor="end">' + g + '</text>';
+      svg += '<line x1="' + L + '" y1="' + Y(g).toFixed(1) + '" x2="' + (W - R) + '" y2="' + Y(g).toFixed(1) + '" stroke="#D8CBA9" stroke-width="1"/>' +
+        '<text x="' + (L - 4) + '" y="' + (Y(g) + 3).toFixed(1) + '" fill="#7C7460" font-size="9" text-anchor="end">' + g + '</text>';
     });
     /* Selected-week vertical rule. */
     if (state.cohort !== "all" && state.cohort !== "pilot") {
       var sel = null;
       WEEKS.forEach(function (w, i) { if (w.code === state.cohort) sel = i; });
       if (sel !== null) {
-        svg += '<line x1="' + X(sel).toFixed(1) + '" y1="' + T + '" x2="' + X(sel).toFixed(1) + '" y2="' + (H - B) + '" stroke="#43E5A0" stroke-width="1" opacity="0.4"/>';
+        svg += '<line x1="' + X(sel).toFixed(1) + '" y1="' + T + '" x2="' + X(sel).toFixed(1) + '" y2="' + (H - B) + '" stroke="#1E6B3A" stroke-width="1" opacity="0.4"/>';
       }
     }
     /* "Today" dashed amber rule after the last Oct week. */
-    svg += '<line x1="' + X(4).toFixed(1) + '" y1="' + T + '" x2="' + X(4).toFixed(1) + '" y2="' + (H - B) + '" stroke="#FFB020" stroke-width="1" stroke-dasharray="3,3" opacity="0.6"/>';
+    svg += '<line x1="' + X(4).toFixed(1) + '" y1="' + T + '" x2="' + X(4).toFixed(1) + '" y2="' + (H - B) + '" stroke="#96600A" stroke-width="1" stroke-dasharray="3,3" opacity="0.6"/>';
     function series(arr, bright) {
       var pts = arr.filter(function (p) { return p.v !== null && !p.censored; });
       var d = "";
@@ -891,13 +891,13 @@
         }
       }
       var out = "";
-      if (d) out += '<path d="' + d + '" fill="none" stroke="#43E5A0" stroke-width="2" opacity="' + bright + '"/>';
+      if (d) out += '<path d="' + d + '" fill="none" stroke="#1E6B3A" stroke-width="2" opacity="' + bright + '"/>';
       arr.forEach(function (p) {
         if (p.v === null) return;
         if (p.censored) {
-          out += '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v * 100).toFixed(1) + '" r="4" fill="none" stroke="#FFB020" stroke-width="2"/>';
+          out += '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v * 100).toFixed(1) + '" r="4" fill="none" stroke="#96600A" stroke-width="2"/>';
         } else {
-          out += '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v * 100).toFixed(1) + '" r="3.5" fill="#43E5A0" opacity="' + bright + '"' +
+          out += '<circle cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v * 100).toFixed(1) + '" r="3.5" fill="#1E6B3A" opacity="' + bright + '"' +
             ' data-pad="' + dex + '" data-detail="' + esc(NAMES[dex] + " · " + p.week.label + " · day " + (arr === s7 ? 7 : 30) + " · " + pct(p.v)) + '" data-detail-target="detail-12"><title>' + esc(p.week.label + ": " + pct(p.v)) + '</title></circle>';
         }
       });
@@ -906,7 +906,7 @@
     svg += series(s7, state.day === 7 ? "1" : "0.45");
     svg += series(s30, state.day === 30 ? "1" : "0.45");
     [0, 2, 4].forEach(function (i) {
-      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 4) + '" fill="#6E7A8A" font-size="9" text-anchor="middle">' + esc(WEEKS[i].label) + '</text>';
+      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 4) + '" fill="#7C7460" font-size="9" text-anchor="middle">' + esc(WEEKS[i].label) + '</text>';
     });
     svg += "</svg>";
     var hasAny = s7.some(function (p) { return p.v !== null; }) || s30.some(function (p) { return p.v !== null; });
@@ -937,8 +937,8 @@
     if (!pads.length) { host.innerHTML = "<p class='note'>No evaluated pools for this slice yet.</p>"; return; }
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="presentation">';
     [0, 50, 100].forEach(function (g) {
-      svg += '<line x1="' + x0 + '" y1="8" x2="' + x0 + '" y2="' + (H - 24) + '" stroke="#1F2731" stroke-width="1" opacity="0"/>';
-      svg += '<text x="' + X(g).toFixed(1) + '" y="' + (H - 8) + '" fill="#6E7A8A" font-size="11" text-anchor="middle">' + g + '%</text>';
+      svg += '<line x1="' + x0 + '" y1="8" x2="' + x0 + '" y2="' + (H - 24) + '" stroke="#D8CBA9" stroke-width="1" opacity="0"/>';
+      svg += '<text x="' + X(g).toFixed(1) + '" y="' + (H - 8) + '" fill="#7C7460" font-size="11" text-anchor="middle">' + g + '%</text>';
     });
     pads.forEach(function (dex, i) {
       var y = 30 + i * 44;
@@ -947,19 +947,19 @@
       /* Highlight band at the selected threshold's point. */
       var selV = vals[THRESHOLDS.indexOf(t)];
       if (selV !== null) {
-        svg += '<rect x="' + (X(selV * 100) - 15).toFixed(1) + '" y="' + (y - 14) + '" width="30" height="28" fill="#43E5A0" opacity="0.08"/>';
+        svg += '<rect x="' + (X(selV * 100) - 15).toFixed(1) + '" y="' + (y - 14) + '" width="30" height="28" fill="#1E6B3A" opacity="0.08"/>';
       }
       var pts = vals.map(function (v, j) { return v === null ? null : { x: X(v * 100), v: v, th: THRESHOLDS[j] }; }).filter(Boolean);
       if (pts.length > 1) {
-        svg += '<line x1="' + pts[0].x.toFixed(1) + '" y1="' + y + '" x2="' + pts[pts.length - 1].x.toFixed(1) + '" y2="' + y + '" stroke="#43E5A0" stroke-width="1.5" opacity="0.3"/>';
+        svg += '<line x1="' + pts[0].x.toFixed(1) + '" y1="' + y + '" x2="' + pts[pts.length - 1].x.toFixed(1) + '" y2="' + y + '" stroke="#1E6B3A" stroke-width="1.5" opacity="0.3"/>';
       }
-      svg += '<text x="8" y="' + (y + 4) + '" fill="#F2F5F8" font-size="12">' + esc(NAMES[dex]) + '</text>';
+      svg += '<text x="8" y="' + (y + 4) + '" fill="#221D14" font-size="12">' + esc(NAMES[dex]) + '</text>';
       vals.forEach(function (v, j) {
         if (v === null) return;
         var cx = X(v * 100);
-        var fill = j === 0 ? "#43E5A0" : (j === 1 ? "#43E5A0" : "none");
+        var fill = j === 0 ? "#1E6B3A" : (j === 1 ? "#1E6B3A" : "none");
         var op = j === 1 ? "0.6" : "1";
-        svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + y + '" r="5" fill="' + fill + '" fill-opacity="' + op + '" stroke="#43E5A0" stroke-width="1.5"' +
+        svg += '<circle cx="' + cx.toFixed(1) + '" cy="' + y + '" r="5" fill="' + fill + '" fill-opacity="' + op + '" stroke="#1E6B3A" stroke-width="1.5"' +
           ' data-pad="' + dex + '" data-detail="' + esc(NAMES[dex] + " · day " + state.day + " · ≥" + money(THRESHOLDS[j]) + " · " + pct(v)) + '" data-detail-target="detail-13"><title>' + esc(money(THRESHOLDS[j]) + ": " + pct(v)) + '</title></circle>';
       });
       var v500 = vals[0], v5000 = vals[2];
@@ -969,11 +969,11 @@
         label = pct(v5000) + "  (−" + drop.toFixed(1) + " pp)";
       } else if (v5000 !== null) label = pct(v5000);
       var dropBig = v500 !== null && v5000 !== null && (v500 - v5000) * 100 > 10;
-      svg += '<text x="' + (x1 + 12) + '" y="' + (y + 4) + '" fill="' + (dropBig ? "#FFB020" : "#A6B0BE") + '" font-size="12">' + esc(label) + '</text>';
+      svg += '<text x="' + (x1 + 12) + '" y="' + (y + 4) + '" fill="' + (dropBig ? "#96600A" : "#8A7F63") + '" font-size="12">' + esc(label) + '</text>';
     });
-    svg += '<text x="' + x0 + '" y="16" fill="#6E7A8A" font-size="11">$500</text>' +
-      '<text x="' + ((x0 + x1) / 2).toFixed(0) + '" y="16" fill="#6E7A8A" font-size="11" text-anchor="middle">$1,000 (primary)</text>' +
-      '<text x="' + x1 + '" y="16" fill="#6E7A8A" font-size="11" text-anchor="end">$5,000</text>';
+    svg += '<text x="' + x0 + '" y="16" fill="#7C7460" font-size="11">$500</text>' +
+      '<text x="' + ((x0 + x1) / 2).toFixed(0) + '" y="16" fill="#7C7460" font-size="11" text-anchor="middle">$1,000 (primary)</text>' +
+      '<text x="' + x1 + '" y="16" fill="#7C7460" font-size="11" text-anchor="end">$5,000</text>';
     svg += "</svg>";
     host.innerHTML = svg;
     els["chart-13"].setAttribute("aria-label",

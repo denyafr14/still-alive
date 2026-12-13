@@ -58,6 +58,24 @@
     return d.toISOString().replace("T", " ").replace(/\..*$/, "") + " UTC";
   }
 
+  var MONTHS = ["January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"];
+  function fmtDocDate(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d)) return iso;
+    return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + " " +
+      d.getUTCFullYear();
+  }
+  function fmtDocTime(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d)) return iso;
+    var hh = ("0" + d.getUTCHours()).slice(-2);
+    var mm = ("0" + d.getUTCMinutes()).slice(-2);
+    return fmtDocDate(iso) + ", " + hh + ":" + mm + " UTC";
+  }
+
   function shortMint(mint) {
     return mint.length > 16 ? mint.slice(0, 6) + "…" + mint.slice(-6) : mint;
   }
@@ -88,20 +106,25 @@
     html += '<article class="verdict-card status-' + esc(v.status) + '">';
 
     if (mode === "sample") {
-      html += '<p class="sample-banner">Sample verdict — captured ' +
-        esc(fmtTime(capturedAt)) + ". Live checks need this page served by " +
-        "<span class=\"mono\">server.py</span> with a CoinGecko API key " +
-        "(see README).</p>";
+      html += '<p class="sample-banner">Sample verdict, captured ' +
+        esc(fmtDocTime(capturedAt)) + ". For a live check, serve this " +
+        "page through <span class=\"mono\">server.py</span> with a " +
+        "CoinGecko API key (see the README).</p>";
     }
 
-    html += '<div class="verdict-head"><div>' +
-      '<div class="status-word">' + esc(v.status_label) + "</div>" +
-      '<p class="milestone">' + esc(v.milestone) + "</p></div>";
+    var filedIso = mode === "sample" ? capturedAt : v.checked_at;
+    html += '<div class="stamp-wrap"><span class="stamp status-word">' +
+      esc(v.status_label) + "</span></div>";
+    if (filedIso) {
+      html += '<p class="filed-note">filed ' + esc(fmtDocDate(filedIso)) +
+        "</p>";
+    }
 
     html += '<div class="token-id">';
     if (token.image_url && /^https?:\/\//.test(token.image_url)) {
       html += '<img class="token-img" src="' + esc(token.image_url) +
-        '" alt="" loading="lazy" referrerpolicy="no-referrer">';
+        '" alt="" loading="lazy" referrerpolicy="no-referrer" ' +
+        'onerror="this.remove()">';
     }
     html += "<div>" +
       '<div class="token-name">' +
@@ -109,11 +132,12 @@
           ? "Unknown token" : "Unnamed token")) + "</div>" +
       (token.symbol
         ? '<div class="token-symbol">' + esc(token.symbol) + "</div>" : "") +
+      '<p class="milestone">' + esc(v.milestone) + "</p>" +
       '<div class="mint-line"><span class="mint-addr mono" title="' +
         esc(v.mint) + '">' + esc(shortMint(v.mint)) + "</span>" +
       '<button type="button" class="copy-btn" data-copy="' + esc(v.mint) +
-        '">copy mint</button></div>' +
-      "</div></div></div>";
+        '">copy</button></div>' +
+      "</div></div>";
 
     if (origin) {
       html += '<p class="origin-line">Origin: <strong>' +
@@ -123,7 +147,8 @@
         " old</strong> · " + esc(origin.pools_returned) +
         (origin.pools_returned === 1 ? " pool" : " pools") + " indexed" +
         (origin.pools_capped
-          ? " (endpoint caps at 20 — age is a floor, not launch time)" : "");
+          ? " (the endpoint caps at 20, so the age is a floor, " +
+            "not the launch time)" : "");
       if (launchpad) {
         if (launchpad.completed) {
           html += ' · <span class="grad">graduated</span>' +
@@ -138,16 +163,17 @@
       html += "</p>";
     } else if (v.status === "not-indexed") {
       html += '<p class="origin-line">No pools in the CoinGecko index. ' +
-        "In our Oct 5–12 cohort, ~99.85% of launches had vanished from " +
-        "the index by day 30 — this is what dead looks like.</p>";
+        "In our 5–12 October cohort, about 99.85% of launches had " +
+        "vanished from the index by day 30. This is what dead looks " +
+        "like.</p>";
     }
 
     html += '<div class="numbers-grid">';
-    html += numberCell("Liquidity (total reserve)",
+    html += numberCell("Liquidity, total reserve",
       fmtUsd(liq.total_reserve_in_usd),
       liq.main_pool ? "main pool: " + (liq.main_pool.dex_label || "") : "");
-    html += numberCell("24h volume", fmtUsd(liq.volume_h24_usd),
-      liq.volume_h24_usd === 0 ? "nobody traded in 24h" : "");
+    html += numberCell("Volume, last 24 hours", fmtUsd(liq.volume_h24_usd),
+      liq.volume_h24_usd === 0 ? "nobody traded in 24 hours" : "");
     html += numberCell("Price", fmtPrice(token.price_usd), "");
     if (token.market_cap_usd != null) {
       html += numberCell("Market cap", fmtUsd(token.market_cap_usd), "");
@@ -177,13 +203,14 @@
         esc(item.label) + "</div>" +
         (item.note ? '<div class="check-note">' + esc(item.note) + "</div>"
                    : "") +
-        '</div><div class="check-value">' + esc(item.value) + "</div></div>";
+        '</div><span class="leader" aria-hidden="true"></span>' +
+        '<div class="check-value">' + esc(item.value) + "</div></div>";
     });
     html += "</div>";
 
     var br = v.base_rates;
     if (br) {
-      html += '<div class="base-rates"><h3>Base rates — what usually happens</h3>' +
+      html += '<div class="base-rates"><h3>Base rates: what usually happens</h3>' +
         '<p class="base-funnel"><span>~' +
         Number(br.launched).toLocaleString("en-US") + " launched</span>" +
         '<span class="arrow">→</span><span>~' +
@@ -194,7 +221,7 @@
         ' with real liquidity</span><span class="big">' +
         esc(br.upper_bound_label) + "</span></p>" +
         '<table class="base-table"><thead><tr><th>Launchpad</th>' +
-        '<th style="text-align:right">Passed rule / still indexed (day 30)</th>' +
+        '<th class="num">Passed the rule / still indexed, day 30</th>' +
         "</tr></thead><tbody>";
       (br.per_launchpad_survivors_only || []).forEach(function (row) {
         html += "<tr><td>" + esc(row.label) +
@@ -210,8 +237,8 @@
     html += '<div class="verdict-foot">' +
       '<span class="attrib-line">Data by CoinGecko API</span>' +
       '<span class="checked-at">' +
-      (mode === "sample" ? "sample captured " + esc(fmtTime(capturedAt))
-                         : "checked " + esc(fmtTime(v.checked_at))) +
+      (mode === "sample" ? "sample captured " + esc(fmtDocTime(capturedAt))
+                         : "checked " + esc(fmtDocTime(v.checked_at))) +
       "</span></div>";
     html += "</article>";
 
@@ -231,9 +258,9 @@
   }
 
   function renderLoading(mint) {
-    cardBox.innerHTML = '<div class="loading-card"><div class="loading-orbit">' +
-      '</div>Checking <span class="mono">' + esc(shortMint(mint)) +
-      "</span> against the index…</div>";
+    cardBox.innerHTML = '<div class="loading-card">Pulling the file ' +
+      'for <span class="mono">' + esc(shortMint(mint)) +
+      "</span> and checking it against the index…</div>";
     section.classList.remove("hidden");
   }
 

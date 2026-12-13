@@ -52,7 +52,7 @@ BASE_RATES = {
     "launched": 329700,
     "still_indexed_at_day30": 494,
     "with_real_liquidity_at_most": 241,
-    "upper_bound_label": "<= ~0.07%",
+    "upper_bound_label": "≤ ~0.07%",
     "per_launchpad_survivors_only": [
         {"dex": "meteora-dbc", "label": "Meteora DBC", "passed": 15, "indexed": 44},
         {"dex": "pump-fun", "label": "Pump.fun", "passed": 3, "indexed": 6,

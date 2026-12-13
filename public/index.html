@@ -4,18 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Launchpad Survival — Solana tokens after 7 &amp; 30 days</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..900,0..100,0..1;1,9..144,300..900,0..100,0..1&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Special+Elite&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="paper.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="masthead">
   <div class="mast-left">
-    <span class="wordmark">LAUNCHPAD SURVIVAL</span>
+    <span class="wordmark">Launchpad <em>Survival</em></span>
     <span class="mast-div" aria-hidden="true"></span>
-    <span class="mast-sub">Solana · Day 7 / Day 30</span>
+    <span class="mast-sub">Solana launchpads at day 7 and day 30</span>
   </div>
   <p id="state-sentence" class="state-sentence" aria-live="polite">Loading…</p>
   <div class="mast-right">
-    <a href="check.html" style="font-size:12px;font-weight:600;color:var(--alive);text-decoration:none;white-space:nowrap">Still Alive? token checker →</a>
+    <a class="nav-link" href="check.html">Still Alive? Check a token →</a>
     <div class="seg" role="group" aria-label="Day">
       <button type="button" data-day="7">Day 7</button>
       <button type="button" data-day="30" class="active">Day 30<span class="censor-dot" aria-hidden="true"></span></button>
@@ -225,7 +229,7 @@ python3 checker.py --cohort 2026-10-05 --day 30 --dry-run</pre>
 
 <footer>
   <p>Data by CoinGecko API <span class="fetched" id="fetched"></span></p>
-  <p class="disclaimer">Pilot study · not investment advice</p>
+  <p class="disclaimer">A pilot study. Not investment advice.</p>
 </footer>
 
 <script id="decay-seed" type="application/json">{"measured":"2026-12-04","source":"CoinGecko megafilter page-span rate, parent-measured; launch rates from the pilot (PILOT.md). See ../DECAY.md.","ages":["0–24h","7–14d","30–37d"],"launch_rate_per_hour":{"pump-fun":1860,"meteora-dbc":84,"raydium-launchlab":19,"boop-fun":0},"indexed_per_hour":{"pump-fun":[1374,2100,8.7],"meteora-dbc":[74,9.0,0.3],"raydium-launchlab":[19,3.4,0.5],"boop-fun":[0,0,0]},"snapshot_oct05_12":{"pump-fun":{"launched":313000,"still_indexed":437,"note":"2.6/hour in time slices x 168h"},"meteora-dbc":{"launched":13700,"still_indexed":44,"note":"full enumeration"},"raydium-launchlab":{"launched":3000,"still_indexed":13,"note":"full enumeration"},"boop-fun":{"launched":0,"still_indexed":0,"note":"~0 launches"}},"notes":["Pump.fun 7–14d read ~2,100/h — same order as its launch rate; those pools are genuinely 7 days old, so Pump.fun barely decays by day 14 and the cliff sits between ~14d and ~30d."]}</script>
