@@ -42,6 +42,10 @@ alive? Paste a mint address. You get one verdict card:
 - Wallet scan: connect Phantom or Solflare read-only (public key only;
   we never ask you to sign anything) and every token the wallet holds
   is checked, with a summary of how many are still alive.
+- Exit test on every verdict card: a read-only Jupiter quote
+  simulation of selling about $100 into USDC. "Selling ~$100 moves
+  the price under 0.01%" for a liquid token; "no Jupiter route out"
+  for a dead one. Quote only, never a transaction.
 
 "Not indexed" is a verdict, not an error. CoinGecko's index is live:
 dead tokens vanish from it. Absence is part of the answer.
@@ -99,8 +103,10 @@ bonding-curve lifecycle, and mint/freeze authority and holder
 concentration are Solana token properties. Wallet scan connects
 Phantom or Solflare read-only — public key only, never a signature —
 and reads the wallet's token accounts from the Solana RPC
-(`getTokenAccountsByOwner`) to check everything it holds. The base
-rates were measured on Solana launchpad cohorts.
+(`getTokenAccountsByOwner`) to check everything it holds. The exit
+test quotes a simulated sale through Jupiter, Solana's main
+aggregator, read-only. The base rates were measured on Solana
+launchpad cohorts.
 
 ## Team
 

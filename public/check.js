@@ -254,7 +254,174 @@
       basis: basis };
   }
 
-  function obituaryText(v) {
+
+  /* Exit test: read-only Jupiter quote simulation. Selling ~$100
+   * (and ~$10 when the impact is material) into USDC, quote only —
+   * no swap transaction is ever built, signed, or sent. Jupiter's
+   * lite API echoes the request Origin (verified 13 Dec 2026), so
+   * the browser calls it directly; no backend proxy needed.
+   * priceImpactPct is a fraction: 0.01 means 1%. */
+  var USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  var EXIT_UNAVAILABLE =
+    "Exit test: Jupiter quote unavailable right now.";
+  var EXIT_NO_ROUTE = "Exit test: no Jupiter route out. " +
+    "Buying is easy; selling is another matter.";
+
+  function fetchJsonTimeout(url, options, ms) {
+    var ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, ms) : null;
+    var opts = options || {};
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts).then(function (resp) {
+      if (timer) clearTimeout(timer);
+      return resp.json().catch(function () { return null; })
+        .then(function (body) { return { status: resp.status, body: body }; });
+    }, function (err) {
+      if (timer) clearTimeout(timer);
+      throw err;
+    });
+  }
+
+  function fmtImpact(fraction) {
+    var pct = fraction * 100;
+    if (pct < 0.01) return "under 0.01%";
+    if (pct < 1) return pct.toFixed(2).replace(/0$/, "") + "%";
+    if (pct < 10) return pct.toFixed(1) + "%";
+    return Math.round(pct) + "%";
+  }
+
+  function jupiterQuote(mint, amountBaseUnits, isRetry) {
+    var url = "https://lite-api.jup.ag/swap/v1/quote?inputMint=" +
+      encodeURIComponent(mint) + "&outputMint=" + USDC_MINT +
+      "&amount=" + amountBaseUnits + "&slippageBps=1000";
+    return fetchJsonTimeout(url, {}, 12000).then(function (r) {
+      if (r.status === 429 && !isRetry) {
+        return new Promise(function (resolve) {
+          setTimeout(resolve, 2500);
+        }).then(function () {
+          return jupiterQuote(mint, amountBaseUnits, true);
+        });
+      }
+      var body = r.body || {};
+      if (r.status === 200 && body.outAmount != null) {
+        return { kind: "ok",
+                 impact: parseFloat(body.priceImpactPct) || 0,
+                 outUsd: Number(body.outAmount) / 1e6 };
+      }
+      var code = body.errorCode || "";
+      var msg = String(body.error || "");
+      if (r.status === 400 &&
+          (code === "TOKEN_NOT_TRADABLE" ||
+           code === "NO_ROUTES_FOUND" ||
+           /not tradable|no route|could not find/i.test(msg))) {
+        return { kind: "no-route" };
+      }
+      return { kind: "unavailable" }; // 429, other 400s, 5xx
+    }).catch(function () { return { kind: "unavailable" }; });
+  }
+
+  /* Decimals from the public Solana RPC (browser-direct, same
+   * endpoints as the wallet scan); Jupiter's token search is the
+   * fallback and can also supply a price when the verdict has none. */
+  function rpcDecimals(mint) {
+    var endpoints = ["https://api.mainnet-beta.solana.com",
+                     "https://api.mainnet.solana.com"];
+    function attempt(i) {
+      if (i >= endpoints.length) return Promise.resolve(null);
+      return fetchJsonTimeout(endpoints[i], {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1,
+          method: "getTokenSupply", params: [mint] })
+      }, 10000).then(function (r) {
+        var value = r.body && r.body.result && r.body.result.value;
+        var dec = value && value.decimals;
+        if (r.status === 200 && Number.isInteger(dec) &&
+            dec >= 0 && dec <= 18) return dec;
+        return attempt(i + 1);
+      }).catch(function () { return attempt(i + 1); });
+    }
+    return attempt(0);
+  }
+
+  function jupiterTokenMeta(mint) {
+    return fetchJsonTimeout(
+      "https://lite-api.jup.ag/tokens/v2/search?query=" +
+        encodeURIComponent(mint), {}, 12000)
+      .then(function (r) {
+        if (r.status !== 200 || !Array.isArray(r.body)) return null;
+        for (var i = 0; i < r.body.length; i++) {
+          if (r.body[i] && r.body[i].id === mint) {
+            return { decimals: r.body[i].decimals,
+                     price: r.body[i].usdPrice };
+          }
+        }
+        return null;
+      }).catch(function () { return null; });
+  }
+
+  function exitAmount(usd, price, decimals) {
+    var amount = usd / price * Math.pow(10, decimals);
+    if (!isFinite(amount) || amount < 1) return null;
+    return amount.toFixed(0);
+  }
+
+  /* Resolves to the exit-test line; never rejects, never blocks the
+   * verdict. When no price is known the $ sizing is impossible, so a
+   * one-token quote still distinguishes "no route out" (a real
+   * answer) from a plain unavailable. */
+  function runExitTest(v) {
+    var mint = v.mint;
+    var price = v.token && v.token.price_usd;
+    return rpcDecimals(mint).then(function (decimals) {
+      if (decimals != null && price > 0) {
+        return { decimals: decimals, price: price };
+      }
+      return jupiterTokenMeta(mint).then(function (meta) {
+        return {
+          decimals: decimals != null ? decimals
+            : (meta && Number.isInteger(meta.decimals)
+               ? meta.decimals : null),
+          price: price > 0 ? price
+            : (meta && meta.price > 0 ? meta.price : null)
+        };
+      });
+    }).then(function (meta) {
+      if (meta.decimals == null) return EXIT_UNAVAILABLE;
+      if (!(meta.price > 0)) {
+        var oneToken = Math.pow(10, meta.decimals).toFixed(0);
+        return jupiterQuote(mint, oneToken).then(function (q) {
+          return q.kind === "no-route" ? EXIT_NO_ROUTE
+                                       : EXIT_UNAVAILABLE;
+        });
+      }
+      var amount100 = exitAmount(100, meta.price, meta.decimals);
+      if (!amount100) return EXIT_UNAVAILABLE;
+      return jupiterQuote(mint, amount100).then(function (q100) {
+        if (q100.kind === "no-route") return EXIT_NO_ROUTE;
+        if (q100.kind !== "ok") return EXIT_UNAVAILABLE;
+        if (q100.impact >= 0.99 || q100.outUsd < 1) {
+          return "Exit test: selling ~$100 returns about " +
+            fmtUsd(q100.outUsd) +
+            ". There is effectively no way out.";
+        }
+        var line = "Exit test: selling ~$100 moves the price " +
+          fmtImpact(q100.impact) + ".";
+        if (q100.impact < 0.001) return line; // under 0.1%: $10 adds nothing
+        var amount10 = exitAmount(10, meta.price, meta.decimals);
+        if (!amount10) return line;
+        return jupiterQuote(mint, amount10).then(function (q10) {
+          if (q10.kind === "ok" &&
+              Math.abs(q10.impact - q100.impact) > 0.0001) {
+            line += " Selling ~$10: " + fmtImpact(q10.impact) + ".";
+          }
+          return line;
+        });
+      });
+    }).catch(function () { return EXIT_UNAVAILABLE; });
+  }
+
+  function obituaryText(v, opts) {
     var token = v.token || {};
     var liq = v.liquidity || {};
     var name = token.name ||
@@ -279,13 +446,19 @@
       parts.push("Top 5 accounts " +
         fmtPct1(v.holders.top5_accounts_percentage));
     }
-    if (parts.length) lines.push(parts.join(" · "));
+    var statsIndex = -1;
+    if (parts.length) { statsIndex = lines.length;
+                        lines.push(parts.join(" · ")); }
     var cause = causeOfDeath(v);
     if (cause) lines.push(cause);
+    if (v._exitLine) lines.push(v._exitLine);
     var ageCtx = ageContext(v);
-    if (ageCtx) lines.push(ageCtx.line);
+    var ageIndex = -1;
+    if (ageCtx) { ageIndex = lines.length; lines.push(ageCtx.line); }
     var br = v.base_rates;
+    var baseIndex = -1;
     if (br) {
+      baseIndex = lines.length;
       lines.push("Base rate: " +
         String(br.upper_bound_label).replace("≤", "at most") +
         " of ~" + Math.round(br.launched / 1000) +
@@ -293,7 +466,22 @@
     }
     lines.push("Checked with Still Alive? " +
       "github.com/denyafr14/still-alive · Data by CoinGecko API");
-    return lines.join("\n");
+    var text = lines.join("\n");
+    if (opts && opts.share && text.length > 280) {
+      // Keep cause and exit test; drop age context, then base rate.
+      var trimmed = lines.slice();
+      if (ageIndex >= 0) trimmed.splice(ageIndex, 1);
+      text = trimmed.join("\n");
+      if (text.length > 280 && baseIndex >= 0) {
+        trimmed.splice(ageIndex >= 0 ? baseIndex - 1 : baseIndex, 1);
+        text = trimmed.join("\n");
+      }
+      if (text.length > 280 && statsIndex >= 0) {
+        trimmed.splice(statsIndex, 1);
+        text = trimmed.join("\n");
+      }
+    }
+    return text;
   }
 
   /* Accept a bare mint or a pasted link that contains one
@@ -383,12 +571,17 @@
       ctx.font = "italic 600 34px " + serif;
       var y = wrapText(ctx, v.milestone || "", 72, 330, 700, 42);
       ctx.font = "400 31px " + serif;
-      y = wrapText(ctx, causeOfDeath(v), 72, y + 8, 700, 40);
+      y = wrapText(ctx, causeOfDeath(v), 72, y + 8, 880, 40);
       var ageCtx = ageContext(v);
       if (ageCtx) {
         ctx.font = "italic 400 27px " + serif;
         ctx.fillStyle = "#4C4636";
-        y = wrapText(ctx, ageCtx.line, 72, y + 6, 700, 36);
+        y = wrapText(ctx, ageCtx.line, 72, y + 6, 880, 36);
+      }
+      if (v._exitLine && y <= 502) {
+        ctx.font = "600 26px " + serif;
+        ctx.fillStyle = "#221D14";
+        y = wrapText(ctx, v._exitLine, 72, y + 4, 880, 34);
       }
       ctx.fillStyle = "#221D14";
       ctx.font = "26px " + mono;
@@ -496,6 +689,8 @@
         ? '<p class="age-line">' + esc(ageContext(v).line) +
           ' <span class="age-basis">' + esc(ageContext(v).basis) +
           "</span></p>" : "") +
+      (v.status !== "not-indexed"
+        ? '<p class="exit-line">Exit test: asking Jupiter…</p>' : "") +
       '<div class="mint-line"><span class="mint-addr mono" title="' +
         esc(v.mint) + '">' + esc(shortMint(v.mint)) + "</span>" +
       '<button type="button" class="copy-btn" data-copy="' + esc(v.mint) +
@@ -706,7 +901,8 @@
       "</button>" +
       '<a class="share-x-btn" target="_blank" rel="noopener noreferrer" ' +
       'href="https://twitter.com/intent/tweet?text=' +
-      encodeURIComponent(obituaryText(v)) + '">Share on X</a>' +
+      encodeURIComponent(obituaryText(v, { share: true })) +
+        '">Share on X</a>' +
       '<button type="button" class="cert-btn">Download certificate' +
       "</button></div>";
     html += '<div class="verdict-foot">' +
@@ -789,6 +985,21 @@
     }
     markScrollableTables(cardBox);
     section.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (v.status !== "not-indexed" && MINT_RE.test(v.mint || "")) {
+      var exitNode = cardBox.querySelector(".exit-line");
+      runExitTest(v).then(function (line) {
+        v._exitLine = line;
+        if (exitNode && document.contains(exitNode)) {
+          exitNode.textContent = line;
+          var card = exitNode.closest(".verdict-card");
+          var shareBtn = card && card.querySelector(".share-x-btn");
+          if (shareBtn) {
+            shareBtn.href = "https://twitter.com/intent/tweet?text=" +
+              encodeURIComponent(obituaryText(v, { share: true }));
+          }
+        }
+      });
+    }
   }
 
   /* Fade the right edge of a wide table while columns wait off-screen. */

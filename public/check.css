@@ -163,6 +163,10 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
   font-size: 17.5px; font-weight: 650; color: var(--ink);
   margin-top: 10px; max-width: 52ch;
 }
+.exit-line {
+  font-size: 16px; font-weight: 600; color: var(--ink);
+  margin-top: 8px; max-width: 62ch;
+}
 .age-line {
   font-style: italic; font-size: 15px; color: var(--ink-2);
   margin-top: 6px; max-width: 62ch;

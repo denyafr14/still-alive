@@ -164,6 +164,15 @@ browser — the RPC blocks datacenter egress, so the hosted backend's
 batch-checks what the wallet holds. Pasting a mint by hand works the
 same without a wallet.
 
+Every verdict card also runs an exit test: a read-only Jupiter quote
+simulation of selling about $100 (and about $10 when the impact is
+material) of the token into USDC, showing the price impact or that
+there is no route out at all. Quote only — no swap transaction is
+ever built, signed, or sent. Jupiter's lite API answers browser
+requests directly (CORS verified 13 Dec 2026), so the page calls it
+from the visitor's browser; decimals come from the public Solana
+RPC (`getTokenSupply`), with Jupiter's token search as fallback.
+
 ## The survival rule
 
 One rule, used by the checker and the research alike. A token is
