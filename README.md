@@ -34,9 +34,14 @@ Enter a mint, get a verdict in seconds:
   holder spread, developer holding, GT score with its parts, and
   social links when CoinGecko has them. Absent fields are hidden,
   never invented.
-- **Copy obituary** — one button copies a plain-text summary of the
-  verdict (status, liquidity, volume, holders, top-5 share, base
-  rate) to paste anywhere.
+- **Cause of death + age context** — one plain line naming what
+  happened ("Never graduated. Bonding curve stalled at 10.9%.",
+  "Liquidity drained to $0.2980.", "Still trading: …"), plus where the
+  token's age sits against measured indexed-pool decay (basis printed
+  on the card; survivors-only rates are never quoted as survival).
+- **Copy obituary / Share on X / Download certificate** — copy a
+  plain-text summary, post it, or save a 1200×630 death-certificate
+  image of the verdict.
 - **A transparent checklist**, each item showing the actual value: still
   indexed, liquidity ≥ $1,000, 24h volume > $0, mint authority renounced,
   freeze authority renounced, honeypot flag, developer holding, top-10

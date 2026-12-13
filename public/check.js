@@ -145,6 +145,115 @@
       ? '<p class="socials-line">' + links.join(" · ") + "</p>" : "";
   }
 
+  /* Cause of death: one deterministic line from the verdict data, in
+   * priority order. Exact values only; no invented last-trade times. */
+  function causeOfDeath(v) {
+    var liq = v.liquidity || {};
+    var reserve = liq.total_reserve_in_usd;
+    var volume = liq.volume_h24_usd;
+    var lp = v.launchpad;
+    if (v.status === "not-indexed") {
+      return "No indexed pool. If it ever traded, the record is gone.";
+    }
+    if (v.status !== "alive" && lp && lp.completed !== true &&
+        lp.graduation_percentage != null &&
+        lp.graduation_percentage < 100) {
+      return "Never graduated. Bonding curve stalled at " +
+        fmtPct1(lp.graduation_percentage) + ".";
+    }
+    if (v.status === "dead") {
+      return reserve != null
+        ? "Liquidity drained to " + fmtUsd(reserve) + "."
+        : "Liquidity gone.";
+    }
+    if (v.status === "dying" && (volume == null || volume === 0)) {
+      return reserve != null
+        ? "Volume stopped. " + fmtUsd(reserve) +
+          " still parked in the pool."
+        : "Volume stopped.";
+    }
+    if (v.status === "dying") {
+      return reserve != null
+        ? "Liquidity thinning: " + fmtUsd(reserve) + " left."
+        : "Liquidity thinning.";
+    }
+    if (v.status === "alive") {
+      var bits = [];
+      if (reserve != null) bits.push(fmtUsd(reserve) + " reserve");
+      if (volume != null) bits.push(fmtUsd(volume) + " volume in 24h");
+      return bits.length ? "Still trading: " + bits.join(", ") + "."
+                         : "Still trading.";
+    }
+    return "";
+  }
+
+  /* Age context from measured indexed-pool decay (DECAY.md, measured
+   * 4 Dec 2026): share of launches still indexed at 7-14d was
+   * Pump.fun ~100%, Meteora DBC ~11%, Raydium LaunchLab ~18%; at
+   * 30-37d it was ~0.5% / ~0.35% / ~3%. Day-30 alive upper bound
+   * ≤ ~0.07% comes from the cohort base rates. Survivors-only pass
+   * rates are never used here. Returns {line, basis} or null. */
+  var INDEXED_7_14 = { "meteora-dbc": 11, "raydium-launchlab": 18 };
+  var DEX_NAMES = { "pump-fun": "Pump.fun", "meteora-dbc": "Meteora DBC",
+                    "raydium-launchlab": "Raydium LaunchLab" };
+  function ageContext(v) {
+    var basis = "Age context: indexed-pool decay measured 4 Dec 2026; " +
+      "day-30 bound from the October cohort.";
+    if (v.status === "not-indexed") {
+      return { line: "By day 30, over 97% of launchpad launches are " +
+                     "gone from the index.", basis: basis };
+    }
+    var origin = v.origin || {};
+    var age = origin.age_days;
+    if (age == null) return null;
+    var day = Math.floor(age);
+    var dex = origin.dex_id;
+    if (v.status === "alive" && age >= 30) {
+      return { line: origin.is_launchpad
+        ? "In the ≤ ~0.07% of launchpad launches still alive at day 30."
+        : "Still alive past day 30. At most ~0.07% of launchpad " +
+          "launches get there.", basis: basis };
+    }
+    if (v.status === "alive" && age >= 7) {
+      if (INDEXED_7_14[dex] != null) {
+        return { line: "Alive at day " + day + ". Only about " +
+          INDEXED_7_14[dex] + "% of " + DEX_NAMES[dex] +
+          " launches are still indexed at 7–14 days.", basis: basis };
+      }
+      if (dex === "pump-fun") {
+        return { line: "Alive at day " + day + ". Pump.fun pools " +
+          "mostly stay indexed to day 14; the cliff comes before " +
+          "day 30.", basis: basis };
+      }
+      return { line: "Alive past day 7. Most launchpad tokens are " +
+                     "gone from the index within weeks.", basis: basis };
+    }
+    if (v.status === "alive") {
+      return { line: "Alive, but untested. Most launchpad tokens " +
+                     "die within the month.", basis: basis };
+    }
+    if (age >= 30) {
+      return { line: "At day " + day + " without real liquidity. " +
+        "At most ~0.07% of launchpad launches are alive at day 30.",
+        basis: basis };
+    }
+    if (age >= 7 && INDEXED_7_14[dex] != null) {
+      return { line: "Fading at day " + day + ". About " +
+        (100 - INDEXED_7_14[dex]) + "% of " + DEX_NAMES[dex] +
+        " launches are gone from the index by 7–14 days.",
+        basis: basis };
+    }
+    if (age >= 7 && dex === "pump-fun") {
+      return { line: "Fading at day " + day + ", before the " +
+        "day-14-to-30 cliff that removes most Pump.fun pools from " +
+        "the index.", basis: basis };
+    }
+    return { line: (age < 1 ? "Gone within a day. "
+                            : "Gone by day " + day + ". ") +
+      "Most launchpad tokens are gone from the index within weeks.",
+      basis: basis };
+  }
+
   function obituaryText(v) {
     var token = v.token || {};
     var liq = v.liquidity || {};
@@ -171,6 +280,10 @@
         fmtPct1(v.holders.top5_accounts_percentage));
     }
     if (parts.length) lines.push(parts.join(" · "));
+    var cause = causeOfDeath(v);
+    if (cause) lines.push(cause);
+    var ageCtx = ageContext(v);
+    if (ageCtx) lines.push(ageCtx.line);
     var br = v.base_rates;
     if (br) {
       lines.push("Base rate: " +
@@ -208,6 +321,141 @@
     area.remove();
   }
 
+  /* Death certificate image: 1200x630 canvas, paper/ink obituary
+   * style, vanilla canvas only. Shares as a file where the platform
+   * supports it, otherwise downloads. */
+  function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+    var words = String(text).split(/\s+/);
+    var line = "";
+    words.forEach(function (word) {
+      var trial = line ? line + " " + word : word;
+      if (ctx.measureText(trial).width > maxWidth && line) {
+        ctx.fillText(line, x, y);
+        y += lineHeight;
+        line = word;
+      } else {
+        line = trial;
+      }
+    });
+    if (line) { ctx.fillText(line, x, y); y += lineHeight; }
+    return y;
+  }
+
+  function downloadCertificate(v, btn) {
+    var token = v.token || {};
+    var name = token.name ||
+      (v.status === "not-indexed" ? "Unknown token" : "Unnamed token");
+    var symbol = token.symbol || "token";
+    var stampColor = { alive: "#1E6B3A", dying: "#96600A",
+                       dead: "#A4261B", "not-indexed": "#5E5747" }[v.status]
+                     || "#221D14";
+    function draw() {
+      var canvas = document.createElement("canvas");
+      canvas.width = 1200;
+      canvas.height = 630;
+      var ctx = canvas.getContext("2d");
+      var serif = "Fraunces, Georgia, serif";
+      var mono = "'IBM Plex Mono', ui-monospace, monospace";
+      var type = "'Special Elite', 'Courier New', monospace";
+      ctx.fillStyle = "#F3EBD8";
+      ctx.fillRect(0, 0, 1200, 630);
+      ctx.strokeStyle = "#221D14";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(28, 28, 1144, 574);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(40, 40, 1120, 550);
+      ctx.fillStyle = "#221D14";
+      ctx.textBaseline = "alphabetic";
+      ctx.font = "24px " + type;
+      ctx.fillText("STILL ALIVE? — THE TOKEN OBITUARIES", 72, 96);
+      var filed = fmtDocDate(v.checked_at || new Date().toISOString());
+      ctx.textAlign = "right";
+      ctx.fillText(filed, 1128, 96);
+      ctx.textAlign = "left";
+      ctx.fillRect(72, 116, 1056, 2);
+      ctx.font = "700 76px " + serif;
+      var title = name.length > 26 ? name.slice(0, 25) + "…" : name;
+      ctx.fillText(title, 72, 216);
+      ctx.font = "30px " + mono;
+      ctx.fillStyle = "#4C4636";
+      ctx.fillText("$" + symbol + " · " + shortMint(v.mint), 74, 262);
+      ctx.fillStyle = "#221D14";
+      ctx.font = "italic 600 34px " + serif;
+      var y = wrapText(ctx, v.milestone || "", 72, 330, 700, 42);
+      ctx.font = "400 31px " + serif;
+      y = wrapText(ctx, causeOfDeath(v), 72, y + 8, 700, 40);
+      var ageCtx = ageContext(v);
+      if (ageCtx) {
+        ctx.font = "italic 400 27px " + serif;
+        ctx.fillStyle = "#4C4636";
+        y = wrapText(ctx, ageCtx.line, 72, y + 6, 700, 36);
+      }
+      ctx.fillStyle = "#221D14";
+      ctx.font = "26px " + mono;
+      ctx.fillText("≤ ~0.07% of launchpad launches alive at day 30",
+                   72, 528);
+      ctx.font = "23px " + type;
+      ctx.fillStyle = "#4C4636";
+      ctx.fillText("Data by CoinGecko API · " +
+                   "github.com/denyafr14/still-alive", 72, 566);
+      // Rubber stamp, top right, landed at an angle.
+      ctx.save();
+      ctx.translate(950, 250);
+      ctx.rotate(-5 * Math.PI / 180);
+      ctx.globalAlpha = 0.88;
+      ctx.strokeStyle = stampColor;
+      ctx.fillStyle = stampColor;
+      ctx.lineWidth = 5;
+      var stampText = v.status_label;
+      ctx.font = "700 54px " + type;
+      var tw = ctx.measureText(stampText).width;
+      var bw = tw + 56, bh = 104;
+      ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-bw / 2 + 9, -bh / 2 + 9, bw - 18, bh - 18);
+      ctx.textAlign = "center";
+      ctx.fillText(stampText, 0, 20);
+      ctx.restore();
+      return canvas;
+    }
+    var ready = (document.fonts && document.fonts.ready)
+      ? document.fonts.ready : Promise.resolve();
+    ready.then(function () {
+      var canvas = draw();
+      var filename = "still-alive-" +
+        String(symbol).toLowerCase().replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") + ".png";
+      canvas.toBlob(function (blob) {
+        if (!blob) return;
+        var file = null;
+        try {
+          file = new File([blob], filename, { type: "image/png" });
+        } catch (e) { file = null; }
+        if (file && navigator.canShare &&
+            navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file],
+                            title: "Still Alive? — " + name })
+            .catch(function () { /* user dismissed the share sheet */ });
+          return;
+        }
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        if (btn) {
+          btn.textContent = "Saved";
+          setTimeout(function () {
+            btn.textContent = "Download certificate";
+          }, 1600);
+        }
+      }, "image/png");
+    });
+  }
+
   function renderVerdict(v, mode, capturedAt) {
     var token = v.token || {};
     var liq = v.liquidity || {};
@@ -242,6 +490,12 @@
       (token.symbol
         ? '<div class="token-symbol">' + esc(token.symbol) + "</div>" : "") +
       '<p class="milestone">' + esc(v.milestone) + "</p>" +
+      (causeOfDeath(v)
+        ? '<p class="cause-line">' + esc(causeOfDeath(v)) + "</p>" : "") +
+      (ageContext(v)
+        ? '<p class="age-line">' + esc(ageContext(v).line) +
+          ' <span class="age-basis">' + esc(ageContext(v).basis) +
+          "</span></p>" : "") +
       '<div class="mint-line"><span class="mint-addr mono" title="' +
         esc(v.mint) + '">' + esc(shortMint(v.mint)) + "</span>" +
       '<button type="button" class="copy-btn" data-copy="' + esc(v.mint) +
@@ -452,7 +706,9 @@
       "</button>" +
       '<a class="share-x-btn" target="_blank" rel="noopener noreferrer" ' +
       'href="https://twitter.com/intent/tweet?text=' +
-      encodeURIComponent(obituaryText(v)) + '">Share on X</a></div>';
+      encodeURIComponent(obituaryText(v)) + '">Share on X</a>' +
+      '<button type="button" class="cert-btn">Download certificate' +
+      "</button></div>";
     html += '<div class="verdict-foot">' +
       '<form class="check-another" autocomplete="off">' +
       '<label for="check-another-input">Check another:</label>' +
@@ -489,6 +745,12 @@
         } else {
           fallbackCopy(text, done);
         }
+      });
+    }
+    var certBtn = cardBox.querySelector(".cert-btn");
+    if (certBtn) {
+      certBtn.addEventListener("click", function () {
+        downloadCertificate(v, certBtn);
       });
     }
     var anotherForm = cardBox.querySelector(".check-another");

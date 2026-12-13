@@ -33,8 +33,11 @@ alive? Paste a mint address. You get one verdict card:
 - A checklist with real values, not a black-box score: still indexed,
   liquidity at least $1,000, 24h volume above $0, mint and freeze
   authority, honeypot flag, developer holding, holder concentration.
-- A "Copy obituary" button and a "Share on X" button for sharing the
-  verdict anywhere.
+- A cause-of-death line on every card ("Never graduated. Bonding
+  curve stalled at 10.9%.") and an age-context line set against
+  measured indexed-pool decay, basis printed on the card.
+- "Copy obituary", "Share on X", and "Download certificate" (a
+  1200×630 death-certificate image) for sharing the verdict anywhere.
 - Batch check: paste up to 20 mints, get one verdict row each.
 - Wallet scan: connect Phantom or Solflare read-only (public key only;
   we never ask you to sign anything) and every token the wallet holds
