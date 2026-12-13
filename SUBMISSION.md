@@ -31,7 +31,7 @@ live link not yet shared. Nothing has been submitted, pushed, or published.
 
 ## What the entry shows (the honest finding)
 
-- **Headline:** at most ~0.1% of Solana launches still have real liquidity at
+- **Headline:** ≤ ~0.07% of Solana launches still have real liquidity at
   day 30 (upper bound, not an exact rate).
 - **Why only an upper bound:** the CoinGecko megafilter is a live index, not an
   archive — dead pools vanish from it. The 4 Dec collection proved it: only

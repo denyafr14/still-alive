@@ -11,7 +11,7 @@ fine; pause between sections. Total: ~2:50.
 > question: how many still have real liquidity after 7 and 30 days?
 > The honest answer: at most about one in a thousand."
 
-Show: hero headline, "≤ ~0.1%".
+Show: hero headline, "≤ ~0.07%".
 
 ## 0:20–1:00 — The finding
 
@@ -29,10 +29,11 @@ curve (indexed pools/hour vs age), the survivors-only labels.
 
 > "Four launchpads: Pump.fun, Raydium LaunchLab, Meteora DBC, Boop.fun.
 > Boop had zero launches in the pilot week — the dashboard says so instead of
-> drawing an empty chart. Each card shows the survival rate at three reserve
-> thresholds — 500, 1,000 and 5,000 dollars — with Wilson 95% confidence
-> intervals, so you can see how sensitive the answer is to the liquidity floor.
-> The dot wall is real pools: 63 of them, filled dots survived."
+> drawing an empty chart. Each card shows the survival rate at the selected
+> threshold — five hundred, one thousand, or five thousand dollars. The Wilson
+> 95% interval appears only on Meteora; the other samples are under thirty, so
+> theirs is suppressed. The dot wall is real pools: 63 of them, filled dots
+> survived."
 
 Show: 4 launchpad cards, threshold toggle ($500 / $1,000 / $5,000), CI whiskers,
 dot wall, Boop "0 launches".

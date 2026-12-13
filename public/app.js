@@ -100,13 +100,21 @@
   }
 
   /* ---------- data access ---------- */
+  /* Chip codes ("oct05") are not cohort dates ("2026-10-05"); map them
+     before using state.cohort as a key into state.docs or isLiveCohort. */
+  function cohortDate(code) {
+    if (!code || code === "all" || code === "pilot") return code;
+    var w = null;
+    WEEKS.forEach(function (x) { if (x.code === code) w = x; });
+    return w ? w.cohort : code;
+  }
   function selectedCohorts() {
     if (state.isPilot) return state.pilotCohort ? [state.pilotCohort] : [];
     if (state.cohort === "all") {
       return WEEKS.map(function (w) { return w.cohort; })
         .filter(function (c) { return state.docs[c]; });
     }
-    return [state.cohort];
+    return [cohortDate(state.cohort)];
   }
   function isLiveCohort(cohort) {
     var w = WEEK_BY_COHORT[cohort];
@@ -161,13 +169,20 @@
   }
   function isCensored() {
     if (state.day !== 30) return false;
-    var censored = false;
+    /* Censored only when NO selected cohort has a day-30 doc AND at least
+       one selected cohort is live/censored. A matured cohort (e.g. Oct 5)
+       must not be hidden by an immature one (e.g. Nov 30 / Dec 7). */
+    var anyDoc = false, anyCensored = false;
     selectedCohorts().forEach(function (c) {
       var doc = (state.docs[c] || {})[30];
-      if (!doc && isLiveCohort(c)) censored = true;
-      if (doc && doc.status === "censored") censored = true;
+      if (doc) {
+        anyDoc = true;
+        if (doc.status === "censored") anyCensored = true;
+      } else if (isLiveCohort(c)) {
+        anyCensored = true;
+      }
     });
-    return censored;
+    return !anyDoc && anyCensored;
   }
   function padsInScope() {
     return state.pad === "all" ? ORDER.slice() : [state.pad];
@@ -176,8 +191,9 @@
   function isNoMatch() {
     if (state.isPilot || state.cohort === "all" || state.cohort === "pilot") return false;
     if (isBoop()) return false;
-    if (isLiveCohort(state.cohort) && state.day === 30) return false; /* censored, not no-match */
-    var docs = state.docs[state.cohort] || {};
+    var c = cohortDate(state.cohort);
+    if (isLiveCohort(c) && state.day === 30) return false; /* censored, not no-match */
+    var docs = state.docs[c] || {};
     return !docs[7] && !docs[30];
   }
   function latestGeneratedAt() {
@@ -525,7 +541,10 @@
     });
     svg += '<text x="16" y="' + (T + 4) + '" fill="#6E7A8A" font-size="11">indexed pools / hour (log scale)</text>';
     ages.forEach(function (a, i) {
-      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 12) + '" fill="#6E7A8A" font-size="11" text-anchor="middle">' + esc(a) + '</text>';
+      /* Last label sits at the right edge (X = W - R); middle anchor clips
+         it ("30–37d" -> "30–37c"), so anchor the last label to its end. */
+      var last = i === ages.length - 1;
+      svg += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 12) + '" fill="#6E7A8A" font-size="11" text-anchor="' + (last ? "end" : "middle") + '">' + esc(a) + '</text>';
     });
     pads.forEach(function (dex) {
       var vals = seed.indexed_per_hour[dex];
@@ -610,16 +629,18 @@
       var n = s.n;
       html += '<article class="card" data-pad="' + dex + '"><div class="card-head"><h3>' + esc(NAMES[dex]) + '</h3>' +
         '<span class="n">N = ' + n.toLocaleString("en-US") + '</span></div>';
+      if (isCensored() && state.day === 30) {
+        /* Censored first: a live cohort has no day-30 doc at all, so the
+           hasDoc check below would mislabel it "No data". */
+        html += '<p class="card-stat censored">—<span class="sub">not yet matured</span></p></article>';
+        return;
+      }
       if (!s.hasDoc) {
         html += '<p class="card-empty">No data for this slice yet.</p></article>';
         return;
       }
       if (n === 0) {
         html += '<p class="card-empty">' + esc(NAMES[dex]) + ' — 0 launches in Oct–Dec 2026. Nothing to estimate.</p></article>';
-        return;
-      }
-      if (isCensored() && state.day === 30) {
-        html += '<p class="card-stat censored">—<span class="sub">not yet matured</span></p></article>';
         return;
       }
       html += '<p class="card-stat">' + pct(rate) +
@@ -764,16 +785,18 @@
     padsInScope().forEach(function (dex) {
       var s = padSummary(dex, state.day);
       var label = NAMES[dex];
+      if (isCensored() && state.day === 30) {
+        /* Censored first, same reason as the cards: a live cohort has no
+           day-30 doc at all, so the no-data branch would mislabel it. */
+        html += '<div class="wall-row"><span class="wall-label">' + esc(label) + '</span><p class="wall-empty">Censored — day 30 not reached for this cohort.</p></div>';
+        return;
+      }
       if (!s.hasDoc && !s.n) {
         html += '<div class="wall-row"><span class="wall-label">' + esc(label) + '</span><p class="wall-empty">No data for this slice yet.</p></div>';
         return;
       }
       if (s.n === 0) {
         html += '<div class="wall-row"><span class="wall-label">' + esc(label) + '</span><p class="wall-empty">0 launches in Oct–Dec 2026. Nothing to estimate.</p></div>';
-        return;
-      }
-      if (isCensored() && state.day === 30) {
-        html += '<div class="wall-row"><span class="wall-label">' + esc(label) + '</span><p class="wall-empty">Censored — day 30 not reached for this cohort.</p></div>';
         return;
       }
       var dots = wallOutcomes(dex, state.day);
