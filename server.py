@@ -512,6 +512,11 @@ def compare_by_name(query, key):
             "status": verdict["status"],
             "status_label": verdict["status_label"],
             "milestone": verdict["milestone"],
+            # Market cap is often null in CoinGecko onchain data
+            # while FDV is present; both pass through so the card
+            # can label honestly.
+            "market_cap_usd": token.get("market_cap_usd"),
+            "fdv_usd": token.get("fdv_usd"),
             "total_reserve_in_usd":
                 verdict["liquidity"]["total_reserve_in_usd"],
             "volume_h24_usd": verdict["liquidity"]["volume_h24_usd"],

@@ -1593,6 +1593,16 @@
     function row(label, value) {
       if (value != null && value !== "") rows.push([label, value]);
     }
+    // CoinGecko often has no market cap for onchain tokens, only
+    // FDV. Show whichever is real under its own name; never dress
+    // FDV up as market cap, never invent a number.
+    if (r.market_cap_usd != null) {
+      row("Market cap", fmtUsd(r.market_cap_usd));
+    } else if (r.fdv_usd != null) {
+      row("FDV", fmtUsd(r.fdv_usd));
+    } else {
+      row("Market cap", "—");
+    }
     row("Reserve", fmtUsd(r.total_reserve_in_usd));
     row("Volume 24h", fmtUsd(r.volume_h24_usd));
     if (r.age_days != null) {
