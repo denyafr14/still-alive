@@ -24,8 +24,7 @@
     { code: "oct19", cohort: "2026-10-19", label: "Oct 19", live: false },
     { code: "oct26", cohort: "2026-10-26", label: "Oct 26", live: false },
     { code: "nov30", cohort: "2026-11-30", label: "Nov 30", live: true },
-    { code: "dec07", cohort: "2026-12-07", label: "Dec 7", live: true },
-    { code: "dec14", cohort: "2026-12-14", label: "Dec 14", live: true }
+    { code: "dec07", cohort: "2026-12-07", label: "Dec 7", live: true }
   ];
   var WEEK_BY_COHORT = {};
   WEEKS.forEach(function (w) { WEEK_BY_COHORT[w.cohort] = w; });
@@ -493,7 +492,7 @@
         '<p class="eyebrow">' + esc(cohortLabel(state.cohort)) + ' · n = ' + cur.n.toLocaleString("en-US") + '</p>' +
         '<p class="hero-number">' + (cur.k === null ? "—" : cur.k) + ' <span class="of-n">of ' + cur.n.toLocaleString("en-US") + '</span></p>' +
         '<p class="hero-claim">' + esc(padName) + ' still holding ≥ ' + money(state.threshold) +
-        ' reserve and any 24h volume, ' + state.day + ' days after launch. Forward cohort — snapshotted daily from launch, so the denominator is real launches.</p>' +
+        ' reserve and any 24h volume, ' + state.day + ' days after launch. Forward cohort — snapshots collected 4–7 Dec, then stopped; incomplete and censored.</p>' +
         '<div class="rule-chips"><span>RESERVE ≥ ' + money(state.threshold) + '</span><span>24H VOLUME &gt; $0</span><span>WILSON 95% CI</span></div>' +
         '</div><div class="funnel"><h3>Where the cohort goes</h3>' +
         funnelBar("Launched", d7.n || d30.n, Math.max(d7.n || d30.n, 1), "track-full", fmtNum(d7.n || d30.n)) +
@@ -576,11 +575,9 @@
     var host = $("forward-body");
     var decCohorts = Object.keys(state.docs).filter(function (c) { return isLiveCohort(c); });
     if (!decCohorts.length) {
-      host.innerHTML = '<div class="amber-card"><h3>Status: collecting — first day-7 reads Dec 8</h3>' +
-        '<p>December launches are being snapshotted daily from 4 Dec 2026, so their denominator is real launches — not the live index. Cohort 2026-11-30 is already being snapshotted; cohort 2026-12-07 starts Dec 7.</p>' +
-        '<p>Day-7 survival becomes measurable Dec 8–14 (Nov 30 cohort first, Dec 7 cohort from Dec 14), before the 15 Dec submission deadline. ' +
-        'Day-30 for December launches lands in January, after the hackathon — the decay curve above is the day-30 evidence for this demo.</p>' +
-        '<p class="mono">Next read: checker.py --cohort 2026-11-30 --day 7 (from Dec 8)</p></div>';
+      host.innerHTML = '<div class="amber-card"><h3>Status: stopped — December cohorts incomplete</h3>' +
+        '<p>Forward snapshots were collected 4–7 Dec 2026, then stopped. December cohorts are incomplete and censored; they are not used as day-7 survival rates.</p>' +
+        '<p>The October upper bound and the decay curve above are the measured evidence for this demo.</p></div>';
       return;
     }
     var rows = "";
@@ -600,8 +597,8 @@
     });
     host.innerHTML = rows
       ? "<table><thead><tr><th>Cohort</th><th>Day</th><th>Launchpad</th><th class='num'>N (launches)</th><th class='num'>Passing ≥$1,000</th></tr></thead><tbody>" + rows + "</tbody></table>" +
-        "<p class='panel-note'>Forward cohorts — snapshotted daily from launch. These rates have a real launch denominator.</p>"
-      : '<div class="amber-card"><h3>Status: collecting — first day-7 read Dec 11</h3><p>December launches are being snapshotted daily from 4 Dec 2026.</p></div>';
+        "<p class='panel-note'>Forward snapshots were collected 4–7 Dec, then stopped. December cohorts are incomplete and censored.</p>"
+      : '<div class="amber-card"><h3>Status: stopped — December cohorts incomplete</h3><p>Forward snapshots were collected 4–7 Dec 2026, then stopped. The shipped Nov 30 and Dec 7 day-7 files are censored with no pools evaluated, so no December day-7 rate is shown.</p></div>';
   }
 
   /* ---------- render: survivors-only labels ---------- */

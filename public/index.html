@@ -93,7 +93,7 @@
   </section>
 
   <section id="forward-section" aria-labelledby="forward-title">
-    <div class="section-head"><h2 id="forward-title">Forward cohorts — December 2026</h2><span class="side">Snapshotted daily from launch · real launch denominator</span></div>
+    <div class="section-head"><h2 id="forward-title">Forward cohorts — December 2026</h2><span class="side">Snapshots collected 4–7 Dec, then stopped · incomplete, censored</span></div>
     <div id="forward-body"><div class="skel" style="height:120px"></div></div>
   </section>
 
@@ -198,12 +198,12 @@
       0 launches in the 7 days before the pilot and only 3 pools total in the index
       (newest created 2 May 2025), so it is reported as ~0 launches with no cohort.</p>
       <p><strong>Censoring.</strong> Cohorts from 1–31 Oct 2026 are matured for day-30.
-      December 2026 cohorts are live day-7 only and are labelled censored for day-30:
+      December 2026 cohorts are incomplete and censored (collection stopped 7 Dec); no December day-7 rate is measured in the shipped data:
       a pool whose day-N date has not arrived yet is censored, never counted as failed.</p>
       <p><strong>Survivorship bias.</strong> A present-day pool listing only shows pools
       that still exist. Dead or rugged pools vanish from the listing, which biases
-      naive survival rates upward. This study snapshots the created-pool list daily
-      going forward; a pool ID that is missing at re-check counts as a failure.
+      naive survival rates upward. This study snapshotted the created-pool list forward from launch
+      (4–7 Dec, then stopped); a pool ID that is missing at re-check counts as a failure.
       Historical October cohorts are therefore upper bounds, not exact rates.</p>
       <p><strong>Threshold sensitivity.</strong> Use the $500 / $1,000 / $5,000 toggle to see
       how the survival rate moves with the reserve floor. Trade counts and unique
@@ -224,11 +224,10 @@
       from this index; a true launch denominator would need an on-chain indexer,
       out of scope for this build. Full numbers: see the decay curve above and
       <code>../DECAY.md</code>.</p>
-      <p><strong>Forward cohorts.</strong> December 2026 launches are snapshotted
-      daily from 4 Dec, so their denominator is real launches. Day-7 survival
-      becomes measurable Dec 8–14 (Nov 30 cohort first, Dec 7 cohort from Dec 14);
-      day-30 for December launches lands in January, after the hackathon — the
-      decay curve above is the day-30 evidence for the demo.</p>
+      <p><strong>Forward cohorts.</strong> Forward snapshots were collected 4–7 Dec,
+      then stopped. December cohorts are incomplete and censored; they are not
+      used as day-7 survival rates. The decay curve above is the day-30
+      evidence for the demo.</p>
       <p><strong>Source.</strong> Pool creation, reserve, volume, and trade data come from
       the CoinGecko onchain API (megafilter + pool endpoints) on the Solana network.
       Data by CoinGecko API.</p>

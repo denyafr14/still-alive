@@ -210,10 +210,10 @@ What the study found, measured 4 Dec 2026:
   (~13,700/week), Raydium LaunchLab ~0.3/min (~3,000/week), Boop.fun
   0 launches in 7 days (3 pools in the whole index, newest 2 May 2025 —
   reported as ~0 launches, no cohort).
-- **December forward cohorts** were snapshotted daily from 4 Dec so
-  their denominator is real launches; day-30 for December launches lands
-  in January, after the hackathon, so December is day-7 only and
-  labelled censored for day 30. A small live probe on 13 Dec checked 15
+- **December forward cohorts**: forward snapshots were collected
+  4–7 Dec, then stopped. December cohorts are incomplete and censored
+  (the shipped Nov 30 and Dec 7 day-7 files evaluate no pools), so no
+  December day-7 survival rate is claimed. A small live probe on 13 Dec checked 15
   fresh launchpad tokens from the Dec 7 cohort on day 6 — all 15 already
   had $0 24h volume. That is a 15-token probe, not a cohort statistic,
   and it is labelled as one wherever it appears.
@@ -228,7 +228,7 @@ curve vs graduated) is tracked per pool.
 Where the numbers live: `data/results/` ships the evaluated cohort
 results the base rates are computed from (e.g.
 `data/results/2026-10-05-day30.json`); `data/sample/pilot-oct.json` is
-the labelled pilot sample. Raw daily snapshots (`data/snapshots/`, ~18 MB)
+the labelled pilot sample. Raw snapshots (`data/snapshots/`, ~18 MB)
 are gitignored — `collector.py` reproduces them from the megafilter with
 an API key.
 
@@ -239,7 +239,7 @@ Everything in this repo was built during the build window:
 - **Cohort collection pipeline** (`collector.py`, `checker.py`,
   `config.py`) — megafilter enumeration with systematic time-slice
   sampling for Pump.fun, full enumeration for Meteora DBC and Raydium
-  LaunchLab, daily forward snapshots from 4 Dec, day-7/day-30 survival
+  LaunchLab, forward snapshots 4–7 Dec (then stopped), day-7/day-30 survival
   evaluation with Wilson confidence intervals.
 - **The survival study itself** — pilot launch-rate measurement, the
   live-index decay finding, the ≤ ~0.07% day-30 upper bound, and the
@@ -262,7 +262,7 @@ Everything in this repo was built during the build window:
 ```
 README.md            this file
 .env.example         placeholder for COINGECKO_API_KEY (copy to .env)
-.gitignore           .env, data/snapshots/, __pycache__, *.mp4, video/
+.gitignore           .env, data/snapshots/, __pycache__, *.mp4, *.mp3, video/
 config.py            dex list, cohorts, thresholds, sampling design
 collector.py         megafilter cohort snapshots (needs API key)
 checker.py           day-7 / day-30 survival evaluation (needs API key)
@@ -277,7 +277,7 @@ public/              paper.css (shared obituary-editorial identity)
 docs/screenshots/    README screenshots
 data/results/        evaluated cohort results (base-rate evidence)
 data/sample/         pilot-oct.json — labelled pilot sample
-data/snapshots/      raw daily snapshots (gitignored, ~18 MB)
+data/snapshots/      raw snapshots (gitignored, ~18 MB)
 ```
 
 ## Testing without a key
