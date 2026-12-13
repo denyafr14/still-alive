@@ -63,7 +63,7 @@ gone before day 7.
 No dependencies to install — Python 3.11+ standard library only.
 
 ```bash
-git clone <this repo>
+git clone https://github.com/denyafr14/still-alive.git
 cd launchpad-survival
 
 # Sample mode (no key needed): the checker page renders three bundled

@@ -1,6 +1,6 @@
 # Still Alive? — Long Tail submission draft (Consumer Apps)
 
-Placeholders to fill before submitting: repo URL, live demo URL, video URL.
+Placeholders to fill before submitting: live demo URL, video URL.
 
 ## Project name
 
@@ -92,5 +92,5 @@ Deny Afriyanto — X @bapaknyalord
 ## Links
 
 - Live demo: <TODO: live demo URL>
-- GitHub repo: <TODO: repo URL>
+- GitHub repo: https://github.com/denyafr14/still-alive
 - Demo video (≤ 3 min): <TODO: video URL>
