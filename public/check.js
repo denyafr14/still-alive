@@ -116,33 +116,127 @@
     return value == null || isNaN(value) ? null : value.toFixed(1) + "%";
   }
 
+  /* Socials: render every link the data carries, not just X.
+   * CoinGecko info provides websites[], twitter_handle,
+   * telegram_handle, discord_url, farcaster_url, zora_url today;
+   * iteration is generic so any future *_url / *_handle field
+   * (github, medium, reddit, ...) renders without a code change.
+   * Only http/https links survive; bare handles/domains are
+   * normalized where the destination is unambiguous. */
+  var SOCIAL_LABELS = {
+    websites: "Website", website: "Website", website_url: "Website",
+    twitter_handle: "X", twitter_url: "X", x_handle: "X", x_url: "X",
+    telegram_handle: "Telegram", telegram_url: "Telegram",
+    discord_url: "Discord", github_url: "GitHub",
+    farcaster_url: "Farcaster", zora_url: "Zora",
+    medium_url: "Medium", medium_handle: "Medium",
+    reddit_url: "Reddit", reddit_handle: "Reddit",
+    youtube_url: "YouTube", youtube_handle: "YouTube",
+    tiktok_url: "TikTok", tiktok_handle: "TikTok",
+    instagram_url: "Instagram", instagram_handle: "Instagram",
+    linkedin_url: "LinkedIn", github_handle: "GitHub",
+    farcaster_handle: "Farcaster",
+    facebook_url: "Facebook", twitch_url: "Twitch",
+    substack_url: "Substack", mirror_url: "Mirror",
+    docs_url: "Docs", blog_url: "Blog"
+  };
+  var SOCIAL_HANDLE_BASES = {
+    twitter_handle: "https://x.com/", x_handle: "https://x.com/",
+    telegram_handle: "https://t.me/",
+    github_handle: "https://github.com/",
+    instagram_handle: "https://instagram.com/",
+    tiktok_handle: "https://tiktok.com/@",
+    youtube_handle: "https://youtube.com/@",
+    reddit_handle: "https://reddit.com/u/",
+    medium_handle: "https://medium.com/@",
+    farcaster_handle: "https://warpcast.com/"
+  };
+  var SOCIAL_ORDER = ["websites", "website", "website_url",
+    "twitter_handle", "twitter_url", "x_handle", "x_url",
+    "telegram_handle", "telegram_url", "discord_url",
+    "github_url", "github_handle"];
+
+  function socialLabel(key) {
+    if (SOCIAL_LABELS[key]) return SOCIAL_LABELS[key];
+    return key.replace(/_(url|handle|link)$/, "")
+      .replace(/_/g, " ")
+      .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+
+  function socialUrl(key, value) {
+    if (typeof value !== "string") return null;
+    var v = value.trim();
+    if (!v || /\s/.test(v)) return null;
+    if (/^https?:\/\//i.test(v)) return v;
+    var handle = v.replace(/^@/, "");
+    if (SOCIAL_HANDLE_BASES[key] &&
+        /^[A-Za-z0-9_.-]{1,64}$/.test(handle)) {
+      return SOCIAL_HANDLE_BASES[key] + handle;
+    }
+    if (/^(www\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(\/\S*)?$/.test(v)) {
+      return "https://" + v;
+    }
+    return null;
+  }
+
   function socialsLine(socials) {
-    if (!socials) return "";
-    var links = [];
-    (socials.websites || []).forEach(function (url) {
-      if (/^https?:\/\//.test(url)) {
-        links.push('<a href="' + esc(url) + '" target="_blank" ' +
-          'rel="noopener noreferrer">' +
-          esc(url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) +
-          "</a>");
-      }
+    if (!socials || typeof socials !== "object") return "";
+    var entries = [];
+    Object.keys(socials).forEach(function (key) {
+      var value = socials[key];
+      var values = Array.isArray(value) ? value : [value];
+      values.forEach(function (item) {
+        var url = socialUrl(key, item);
+        if (!url) return;
+        var label = socialLabel(key);
+        if ((key === "twitter_handle" || key === "x_handle" ||
+             key === "telegram_handle") &&
+            typeof item === "string" && !/[/.]/.test(item)) {
+          label += " @" + item.replace(/^@/, "");
+        }
+        if (key === "websites" || key === "website" ||
+            key === "website_url") {
+          label = url.replace(/^https?:\/\/(www\.)?/, "")
+            .replace(/\/$/, "");
+        }
+        entries.push({ key: key, url: url, label: label });
+      });
     });
-    if (/^[A-Za-z0-9_]{1,30}$/.test(socials.twitter_handle || "")) {
-      links.push('<a href="https://x.com/' + esc(socials.twitter_handle) +
-        '" target="_blank" rel="noopener noreferrer">X @' +
-        esc(socials.twitter_handle) + "</a>");
+    var seen = {};
+    entries = entries.filter(function (e) {
+      if (seen[e.url]) return false;
+      seen[e.url] = true;
+      return true;
+    });
+    entries.sort(function (a, b) {
+      var ia = SOCIAL_ORDER.indexOf(a.key);
+      var ib = SOCIAL_ORDER.indexOf(b.key);
+      if (ia !== -1 || ib !== -1) {
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      }
+      return a.label.localeCompare(b.label);
+    });
+    if (!entries.length) return "";
+    return '<p class="socials-line">' + entries.map(function (e) {
+      return '<a href="' + esc(e.url) + '" target="_blank" ' +
+        'rel="noopener noreferrer">' + esc(e.label) + "</a>";
+    }).join(" \u00b7 ") + "</p>";
+  }
+
+  /* Token image with monogram fallback: the letter sits behind the
+   * image, so a missing or broken image never shows a broken icon. */
+  function tokenAvatarHtml(token, small) {
+    var letter = ((token.symbol || token.name || "?") + "")
+      .trim().charAt(0).toUpperCase() || "?";
+    var html = '<span class="token-avatar' + (small ? " small" : "") +
+      '" aria-hidden="true"><span class="token-monogram">' +
+      esc(letter) + "</span>";
+    if (token.image_url && /^https?:\/\//.test(token.image_url)) {
+      html += '<img class="token-img" src="' + esc(token.image_url) +
+        '" alt="" referrerpolicy="no-referrer" ' +
+        'onerror="this.remove()">';
     }
-    if (/^[A-Za-z0-9_]{1,40}$/.test(socials.telegram_handle || "")) {
-      links.push('<a href="https://t.me/' + esc(socials.telegram_handle) +
-        '" target="_blank" rel="noopener noreferrer">Telegram @' +
-        esc(socials.telegram_handle) + "</a>");
-    }
-    if (/^https?:\/\//.test(socials.discord_url || "")) {
-      links.push('<a href="' + esc(socials.discord_url) +
-        '" target="_blank" rel="noopener noreferrer">Discord</a>');
-    }
-    return links.length
-      ? '<p class="socials-line">' + links.join(" · ") + "</p>" : "";
+    return html + "</span>";
   }
 
   /* Cause of death: one deterministic line from the verdict data, in
@@ -671,11 +765,7 @@
     }
 
     html += '<div class="token-id">';
-    if (token.image_url && /^https?:\/\//.test(token.image_url)) {
-      html += '<img class="token-img" src="' + esc(token.image_url) +
-        '" alt="" loading="lazy" referrerpolicy="no-referrer" ' +
-        'onerror="this.remove()">';
-    }
+    html += tokenAvatarHtml(token, false);
     html += "<div>" +
       '<div class="token-name">' +
         esc(token.name || (v.status === "not-indexed"
@@ -1141,7 +1231,8 @@
       figs.push("Holders " + fmtInt(v.holders.count));
     }
     if (mode === "sample") figs.push("sample");
-    return '<span class="b-name">' +
+    return tokenAvatarHtml(token, true) +
+      '<span class="b-name">' +
       esc(token.name || (v.status === "not-indexed"
         ? "Unknown token" : "Unnamed token")) + "</span>" +
       (token.symbol ? '<span class="b-sym">' + esc(token.symbol) +

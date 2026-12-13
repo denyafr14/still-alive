@@ -222,6 +222,20 @@ def _ui_amount(entry):
     return amount / (10 ** decimals)
 
 
+def _image_url(token, info):
+    """Token image: token doc first, then info image_url, then the
+    info image object's large variant. None when CoinGecko has none."""
+    for value in (token.get("image_url"), info.get("image_url")):
+        if isinstance(value, str) and value.strip():
+            return value
+    image = info.get("image")
+    if isinstance(image, dict):
+        large = image.get("large")
+        if isinstance(large, str) and large.strip():
+            return large
+    return None
+
+
 def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None,
                     top_holders_doc=None, rpc_doc=None):
     """Build the verdict object for one mint from raw CoinGecko responses.
@@ -479,6 +493,12 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None,
         "discord_url": info.get("discord_url")
             if isinstance(info.get("discord_url"), str)
             and info.get("discord_url").strip() else None,
+        "farcaster_url": info.get("farcaster_url")
+            if isinstance(info.get("farcaster_url"), str)
+            and info.get("farcaster_url").strip() else None,
+        "zora_url": info.get("zora_url")
+            if isinstance(info.get("zora_url"), str)
+            and info.get("zora_url").strip() else None,
     }
     if not any(socials.values()):
         socials = None
@@ -511,7 +531,7 @@ def compute_verdict(mint, token_doc, pools_doc, info_doc, checked_at=None,
         "token": {
             "name": token.get("name"),
             "symbol": token.get("symbol"),
-            "image_url": token.get("image_url"),
+            "image_url": _image_url(token, info),
             "price_usd": _num(token.get("price_usd")),
             "fdv_usd": _num(token.get("fdv_usd")),
             "market_cap_usd": _num(token.get("market_cap_usd")),

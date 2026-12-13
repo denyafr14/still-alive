@@ -302,6 +302,16 @@ function isoZ(date) {
   return ms ? base + "." + String(ms).padStart(3, "0") + "000Z" : base + "Z";
 }
 
+
+function imageUrl(token, info) {
+  for (const value of [get(token, "image_url"), get(info, "image_url")]) {
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  const image = get(info, "image");
+  const large = image && typeof image === "object" ? image.large : null;
+  return typeof large === "string" && large.trim() ? large : null;
+}
+
 export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
                                checkedAt = new Date(),
                                topHoldersDoc = null, rpcDoc = null) {
@@ -582,6 +592,8 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     "twitter_handle": handleOrNull("twitter_handle"),
     "telegram_handle": handleOrNull("telegram_handle"),
     "discord_url": handleOrNull("discord_url"),
+    "farcaster_url": handleOrNull("farcaster_url"),
+    "zora_url": handleOrNull("zora_url"),
   };
   if (!Object.values(socials).some((v) =>
         Array.isArray(v) ? v.length > 0 : v !== null)) {
@@ -617,7 +629,7 @@ export function computeVerdict(mint, tokenDoc, poolsDoc, infoDoc,
     "token": Object.keys(token).length > 0 ? {
       "name": get(token, "name"),
       "symbol": get(token, "symbol"),
-      "image_url": get(token, "image_url"),
+      "image_url": imageUrl(token, info),
       "price_usd": num(get(token, "price_usd")),
       "fdv_usd": num(get(token, "fdv_usd")),
       "market_cap_usd": num(get(token, "market_cap_usd")),

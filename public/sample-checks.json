@@ -108,7 +108,9 @@
           ],
           "twitter_handle": "bonk_inu",
           "telegram_handle": null,
-          "discord_url": "https://discord.gg/ubqvDDFUhf"
+          "discord_url": "https://discord.gg/ubqvDDFUhf",
+          "farcaster_url": null,
+          "zora_url": null
         },
         "gt_score": {
           "score": 59.32028571428572,
@@ -2489,7 +2491,9 @@
           ],
           "twitter_handle": null,
           "telegram_handle": null,
-          "discord_url": null
+          "discord_url": null,
+          "farcaster_url": null,
+          "zora_url": null
         },
         "gt_score": {
           "score": 44.15584415584416,
@@ -2945,7 +2949,9 @@
           ],
           "twitter_handle": "Blip_Cards",
           "telegram_handle": null,
-          "discord_url": null
+          "discord_url": null,
+          "farcaster_url": null,
+          "zora_url": null
         },
         "gt_score": {
           "score": 40.25974025974026,
