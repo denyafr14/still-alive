@@ -10,6 +10,9 @@
  * Routes:
  *   GET /api/health           {"ok": true, "checker": "live"|"no-key"}
  *   GET /api/check?mint=...   survival verdict for one Solana token mint
+ *   GET /api/wallet?owner=... token mints held by a wallet (read-only;
+ *                             the page connects a wallet only to read
+ *                             its public key, never to sign anything)
  *
  * Public read-only demo endpoint: CORS open, 60s per-mint cache, and a
  * best-effort per-IP rate limit (20 checks/minute) to protect the key's
@@ -28,6 +31,21 @@
 
 const CG_BASE = "https://pro-api.coingecko.com/api/v3";
 const SOLANA_RPC = "https://api.mainnet-beta.solana.com";
+// Wallet reads try these in order. getTokenAccountsByOwner works on the
+// primary endpoint (verified live 13 Dec 2026, unlike
+// getTokenLargestAccounts which is rate-limited to zero there).
+const SOLANA_RPC_ENDPOINTS = [
+  "https://api.mainnet-beta.solana.com",
+  "https://api.mainnet.solana.com",
+  "https://solana-rpc.publicnode.com",
+  "https://solana-mainnet.g.alchemy.com/v2/demo",
+  "https://solana.api.onfinality.io/public",
+  "https://solana-mainnet.public.blastapi.io",
+];
+const TOKEN_PROGRAMS = [
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",  // SPL Token
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",  // Token-2022
+];
 const RPC_TIMEOUT_MS = 8_000;
 const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const CACHE_TTL_MS = 60_000;
@@ -723,6 +741,89 @@ async function fetchSolanaRpc(mint) {
   }
 }
 
+// Token mints a wallet holds, via getTokenAccountsByOwner for both
+// token programs in one batched POST. Read-only chain data: the wallet
+// itself is never asked to sign anything. Endpoints are tried in order;
+// throws UpstreamError when every endpoint fails.
+async function fetchWalletTokens(owner) {
+  // Sequential single calls, not a JSON-RPC batch: batching this method
+  // trips the public endpoint's per-method rate limit (429, observed
+  // live 13 Dec 2026), single calls go through.
+  const byMint = new Map();
+  let lastError = null;
+  const attempts = [];
+  for (const programId of TOKEN_PROGRAMS) {
+    let values = null;
+    for (let round = 0; round < 2 && values === null; round++) {
+      if (round) await sleep(1500);
+      for (const endpoint of SOLANA_RPC_ENDPOINTS) {
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {"Content-Type": "application/json",
+                      "User-Agent": "still-alive-checker"},
+            body: JSON.stringify({
+              "jsonrpc": "2.0", "id": 1,
+              "method": "getTokenAccountsByOwner",
+              "params": [owner, {"programId": programId},
+                         {"encoding": "jsonParsed"}],
+            }),
+            signal: AbortSignal.timeout(20_000),
+          });
+          if (!response.ok) {
+            attempts.push(new URL(endpoint).hostname + ":" +
+                          response.status);
+            lastError = new UpstreamError(
+              "Solana RPC returned HTTP " + response.status,
+              response.status);
+            continue;
+          }
+          const reply = await response.json();
+          if (!isDict(reply) || reply.error || !isDict(reply.result) ||
+              !Array.isArray(reply.result.value)) {
+            attempts.push(new URL(endpoint).hostname + ":rpc-error");
+            lastError = new UpstreamError("Solana RPC returned an error");
+            continue;
+          }
+          values = reply.result.value;
+          break;
+        } catch (err) {
+          attempts.push(new URL(endpoint).hostname + ":" +
+                        (err.name || "Error"));
+          lastError = err instanceof UpstreamError ? err
+            : new UpstreamError(
+                "Solana RPC request failed (" + (err.name || "Error") + ")");
+        }
+      }
+    }
+    if (values === null) {
+      throw new UpstreamError(
+        "Solana RPC unavailable (" + attempts.join(", ") + ")");
+    }
+    for (const entry of values) {
+      const info = entry?.account?.data?.parsed?.info;
+      if (!isDict(info) || typeof info.mint !== "string") continue;
+      const amount = uiAmount(info.tokenAmount);
+      if (amount === null || amount <= 0) continue;
+      const prev = byMint.get(info.mint);
+      if (prev) {
+        prev.amount_ui += amount;
+      } else {
+        byMint.set(info.mint, {
+          "mint": info.mint,
+          "amount_ui": amount,
+          "decimals": num(get(info.tokenAmount, "decimals")),
+        });
+      }
+    }
+    await sleep(600);
+  }
+  const tokens = [...byMint.values()]
+    .sort((a, b) => b.amount_ui - a.amount_ui);
+  return {"owner": owner, "count": tokens.length,
+          "tokens": tokens.slice(0, 50)};
+}
+
 // Fetch the token endpoints + RPC fallback concurrently, compute verdict.
 async function checkToken(mint, key) {
   const base = "/onchain/networks/solana/tokens/" + mint;
@@ -757,6 +858,7 @@ async function checkToken(mint, key) {
 /* ------------------------------------------------------------------ */
 
 const verdictCache = new Map(); // mint -> {at, verdict}
+const walletCache = new Map();  // owner -> {at, wallet}
 const rateBuckets = new Map();  // ip -> {tokens, last}
 
 function cacheGet(mint) {
@@ -811,6 +913,12 @@ function jsonResponse(obj, status = 200, extraHeaders = {}) {
   });
 }
 
+function clientIp(request) {
+  return request.headers.get("cf-connecting-ip") ||
+         (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
+         "unknown";
+}
+
 async function handleCheck(url, request, env) {
   const mint = (url.searchParams.get("mint") || "").trim();
   if (!MINT_RE.test(mint)) {
@@ -827,10 +935,7 @@ async function handleCheck(url, request, env) {
                 "COINGECKO_API_KEY). Sample verdicts still work."},
       503);
   }
-  const ip = request.headers.get("cf-connecting-ip") ||
-             (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
-             "unknown";
-  const wait = rateLimitWaitSeconds(ip);
+  const wait = rateLimitWaitSeconds(clientIp(request));
   if (wait > 0) {
     return jsonResponse(
       {"error": "rate limit: too many checks from this IP, " +
@@ -853,6 +958,42 @@ async function handleCheck(url, request, env) {
   return jsonResponse(result);
 }
 
+async function handleWallet(url, request) {
+  const owner = (url.searchParams.get("owner") || "").trim();
+  if (!MINT_RE.test(owner)) {
+    return jsonResponse(
+      {"error": "invalid wallet address: expected a base58 Solana " +
+                "address (32-44 characters)"},
+      400);
+  }
+  const wait = rateLimitWaitSeconds(clientIp(request));
+  if (wait > 0) {
+    return jsonResponse(
+      {"error": "rate limit: too many checks from this IP, " +
+                "try again in a moment."},
+      429, {"Retry-After": String(wait)});
+  }
+  const hit = walletCache.get(owner);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    return jsonResponse(hit.wallet);
+  }
+  let wallet;
+  try {
+    wallet = await fetchWalletTokens(owner);
+  } catch (err) {
+    if (err instanceof UpstreamError) {
+      return jsonResponse(
+        {"error": "could not read that wallet: " + err.message +
+                  ". Try again in a minute."},
+        502);
+    }
+    throw err;
+  }
+  if (walletCache.size >= 1000) walletCache.clear();
+  walletCache.set(owner, {at: Date.now(), wallet});
+  return jsonResponse(wallet);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -870,6 +1011,9 @@ export default {
     }
     if (url.pathname === "/api/check") {
       return handleCheck(url, request, env);
+    }
+    if (url.pathname === "/api/wallet") {
+      return handleWallet(url, request);
     }
     return jsonResponse({"error": "not found"}, 404);
   },

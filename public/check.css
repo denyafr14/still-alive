@@ -450,3 +450,30 @@ body.checker { min-height: 100vh; overflow-x: hidden; }
 }
 .batch-row-static { cursor: default; }
 .batch-row-static:hover { background: none; }
+
+/* ---------- Wallet scan (read-only) ---------- */
+.wallet-row {
+  margin-top: 14px; display: flex; align-items: baseline;
+  gap: 8px 14px; flex-wrap: wrap;
+}
+.wallet-button {
+  border: 1.5px solid var(--ink); border-radius: 2px; background: none;
+  padding: 6px 14px; cursor: pointer; font-family: var(--type);
+  font-size: 13.5px; color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.wallet-button:hover { transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink); }
+.wallet-button:active { transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink); }
+.wallet-button:disabled { opacity: 0.55; cursor: wait; transform: none; }
+.wallet-state { font-family: var(--mono); font-size: 13px;
+  color: var(--ink-2); }
+.wallet-note {
+  margin-top: 8px; font-style: italic; font-size: 14px;
+  color: var(--ink-3); max-width: 52ch;
+}
+.wallet-summary {
+  margin-top: 18px; max-width: 760px; font-family: var(--type);
+  font-size: 14.5px; color: var(--ink);
+}

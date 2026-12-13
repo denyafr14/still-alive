@@ -678,13 +678,16 @@
         "</span>" : "");
   }
 
-  function runBatch(mints) {
+  function runBatch(mints, opts) {
+    opts = opts || {};
     hideNotice();
     hideFormError();
     batchResults.innerHTML = "";
     batchButton.disabled = true;
     batchButton.textContent = "Checking…";
     var done = 0;
+    var counts = { alive: 0, dying: 0, dead: 0, "not-indexed": 0,
+                   failed: 0 };
     function progress() {
       batchProgress.textContent = done < mints.length
         ? "checking " + (done + 1) + "/" + mints.length + "…"
@@ -697,6 +700,7 @@
         batchButton.disabled = false;
         batchButton.textContent = "Check all";
         progress();
+        if (opts.onDone) opts.onDone(counts);
         return;
       }
       progress();
@@ -717,6 +721,11 @@
         })
         .then(function (entry) {
           done += 1;
+          if (entry && counts[entry.verdict.status] != null) {
+            counts[entry.verdict.status] += 1;
+          } else if (!entry) {
+            counts.failed += 1;
+          }
           if (entry) {
             var rowBtn = document.createElement("button");
             rowBtn.type = "button";
@@ -772,6 +781,226 @@
     }
     if (notes.length) showNotice(notes.join(" "));
     runBatch(mints);
+  }
+
+  /* ---------- Wallet scan: read-only connect, public key only ----
+   * Connecting reads the wallet's public key and nothing else. There
+   * is no signing call anywhere in this file; holdings are read from
+   * the chain by the backend (/api/wallet) and fed into batch check. */
+  var walletButton = document.getElementById("wallet-button");
+  var walletState = document.getElementById("wallet-state");
+  var walletSummary = document.getElementById("wallet-summary");
+  var walletProvider = null;
+  var walletOwner = null;
+
+  function detectWallet() {
+    if (window.phantom && window.phantom.solana) {
+      return window.phantom.solana;
+    }
+    if (window.solana && window.solana.isPhantom) return window.solana;
+    if (window.solflare && window.solflare.isSolflare) {
+      return window.solflare;
+    }
+    return null;
+  }
+
+  function fetchWallet(base, owner) {
+    return fetch(base + "/api/wallet?owner=" + encodeURIComponent(owner))
+      .then(function (resp) {
+        return resp.json().catch(function () { return {}; })
+          .then(function (body) {
+            return { status: resp.status, body: body };
+          });
+      });
+  }
+
+  /* Holdings are read from the public Solana RPC in the visitor's own
+   * browser first: the RPC answers browser IPs but blocks datacenter
+   * egress (403 from the hosted backend, observed 13 Dec 2026). The
+   * backend /api/wallet stays as fallback (it works in local runs).
+   * Sequential single calls: batching this method trips the public
+   * endpoint's per-method rate limit. */
+  var WALLET_RPC_ENDPOINTS = [
+    "https://api.mainnet-beta.solana.com",
+    "https://api.mainnet.solana.com"
+  ];
+  var TOKEN_PROGRAMS = [
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+  ];
+
+  function fetchWalletRpc(owner) {
+    var byMint = {};
+    function oneProgram(index) {
+      if (index >= TOKEN_PROGRAMS.length) {
+        var tokens = Object.keys(byMint).map(function (mint) {
+          return byMint[mint];
+        }).sort(function (a, b) { return b.amount_ui - a.amount_ui; });
+        return Promise.resolve({
+          status: 200,
+          body: { owner: owner, count: tokens.length,
+                  tokens: tokens.slice(0, 50) }
+        });
+      }
+      function tryEndpoint(ei) {
+        if (ei >= WALLET_RPC_ENDPOINTS.length) {
+          return Promise.reject(new Error("rpc unavailable"));
+        }
+        return fetch(WALLET_RPC_ENDPOINTS[ei], {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jsonrpc: "2.0", id: 1, method: "getTokenAccountsByOwner",
+            params: [owner, { programId: TOKEN_PROGRAMS[index] },
+                     { encoding: "jsonParsed" }]
+          })
+        }).then(function (resp) {
+          if (!resp.ok) throw new Error("rpc http " + resp.status);
+          return resp.json();
+        }).then(function (reply) {
+          if (!reply || reply.error || !reply.result ||
+              !Array.isArray(reply.result.value)) {
+            throw new Error("rpc error");
+          }
+          reply.result.value.forEach(function (entry) {
+            var info = entry && entry.account && entry.account.data &&
+              entry.account.data.parsed &&
+              entry.account.data.parsed.info;
+            if (!info || typeof info.mint !== "string") return;
+            var ta = info.tokenAmount || {};
+            var amount = ta.uiAmount;
+            if (amount == null && ta.amount != null &&
+                ta.decimals != null) {
+              amount = Number(ta.amount) / Math.pow(10, ta.decimals);
+            }
+            if (!amount || amount <= 0) return;
+            if (byMint[info.mint]) {
+              byMint[info.mint].amount_ui += amount;
+            } else {
+              byMint[info.mint] = { mint: info.mint, amount_ui: amount,
+                                    decimals: ta.decimals };
+            }
+          });
+          return new Promise(function (resolve) {
+            setTimeout(resolve, 600);
+          }).then(function () { return oneProgram(index + 1); });
+        }).catch(function () { return tryEndpoint(ei + 1); });
+      }
+      return tryEndpoint(0);
+    }
+    return oneProgram(0);
+  }
+
+  function scanWallet(owner) {
+    walletSummary.classList.add("hidden");
+    batchProgress.textContent = "reading wallet…";
+    batchProgress.classList.remove("hidden");
+    fetchWalletRpc(owner)
+      .catch(function () {
+        return fetchWallet("", owner).then(function (result) {
+          if (result.status === 200 && result.body.tokens) return result;
+          return fetchWallet(LIVE_BACKEND, owner);
+        }, function () {
+          return fetchWallet(LIVE_BACKEND, owner);
+        });
+      })
+      .then(function (result) {
+        if (result.status !== 200 || !result.body.tokens) {
+          batchProgress.classList.add("hidden");
+          showNotice((result.body && result.body.error) ||
+            "Could not read that wallet. Try again in a minute.");
+          return;
+        }
+        var total = result.body.count;
+        var mints = result.body.tokens.map(function (t) { return t.mint; });
+        if (!mints.length) {
+          batchProgress.classList.add("hidden");
+          showNotice("No tokens in this wallet. Paste a mint above " +
+            "to check one by hand.");
+          return;
+        }
+        if (total > BATCH_MAX) {
+          showNotice("This wallet holds " + total + " tokens. " +
+            "Checking the first " + BATCH_MAX + " (limit: 20 checks " +
+            "a minute).");
+          mints = mints.slice(0, BATCH_MAX);
+        }
+        runBatch(mints, {
+          onDone: function (counts) {
+            var line = total + (total === 1 ? " token" : " tokens") +
+              " in this wallet · " + counts.alive + " alive · " +
+              counts.dying + " dying · " + counts.dead + " dead · " +
+              counts["not-indexed"] + " not indexed";
+            if (counts.failed) {
+              line += " · " + counts.failed + " check failed";
+            }
+            if (total > mints.length) {
+              line += " (first " + mints.length + " checked)";
+            }
+            walletSummary.textContent = line;
+            walletSummary.classList.remove("hidden");
+          }
+        });
+      })
+      .catch(function () {
+        batchProgress.classList.add("hidden");
+        showNotice("Wallet scan unreachable. Try again in a minute.");
+      });
+  }
+
+  function setWalletUi() {
+    if (walletOwner) {
+      walletButton.textContent = "Disconnect";
+      walletState.textContent = shortMint(walletOwner) + " connected";
+      walletState.classList.remove("hidden");
+    } else {
+      walletButton.textContent = "Connect wallet";
+      walletState.classList.add("hidden");
+    }
+  }
+
+  if (walletButton) {
+    walletButton.addEventListener("click", function () {
+      hideNotice();
+      hideFormError();
+      if (walletOwner) {
+        if (walletProvider && walletProvider.disconnect) {
+          try { walletProvider.disconnect(); } catch (e) { /* local only */ }
+        }
+        walletProvider = null;
+        walletOwner = null;
+        walletSummary.classList.add("hidden");
+        setWalletUi();
+        return;
+      }
+      var provider = detectWallet();
+      if (!provider || !provider.connect) {
+        showNotice("No Solana wallet found in this browser. " +
+          "Paste a mint above instead — that works without a wallet.");
+        return;
+      }
+      walletButton.disabled = true;
+      walletButton.textContent = "Connecting…";
+      provider.connect()
+        .then(function (resp) {
+          var pubkey = (resp && resp.publicKey) || provider.publicKey;
+          var owner = pubkey && pubkey.toString();
+          if (!owner || !MINT_RE.test(owner)) {
+            throw new Error("no public key");
+          }
+          walletProvider = provider;
+          walletOwner = owner;
+          walletButton.disabled = false;
+          setWalletUi();
+          scanWallet(owner);
+        })
+        .catch(function () {
+          walletButton.disabled = false;
+          setWalletUi();
+          showNotice("Wallet connection declined. " +
+            "Paste a mint above instead.");
+        });
+    });
   }
 
   form.addEventListener("submit", function (event) {

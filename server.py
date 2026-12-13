@@ -18,6 +18,11 @@ the browser):
                                Needs COINGECKO_API_KEY in the environment;
                                without it, returns 503 and the checker page
                                falls back to bundled sample verdicts.
+  GET /api/wallet?owner=<pubkey>
+                               token mints held by a wallet, read from the
+                               public Solana RPC. Read-only: connecting a
+                               wallet on the page only reads its public
+                               key; nothing is ever signed.
   GET /                        the dashboard (public/index.html)
   GET /check.html              the Still Alive? checker (public/check.html)
 
@@ -49,12 +54,28 @@ SAMPLE_PATH = os.path.join(ROOT, "data", "sample", "pilot-oct.json")
 
 CG_BASE = "https://pro-api.coingecko.com/api/v3"
 SOLANA_RPC = "https://api.mainnet-beta.solana.com"
+# Wallet reads try these in order. getTokenAccountsByOwner works on the
+# primary endpoint (verified live 13 Dec 2026, unlike
+# getTokenLargestAccounts which is rate-limited to zero there).
+SOLANA_RPC_ENDPOINTS = [
+    "https://api.mainnet-beta.solana.com",
+    "https://api.mainnet.solana.com",
+    "https://solana-rpc.publicnode.com",
+    "https://solana-mainnet.g.alchemy.com/v2/demo",
+    "https://solana.api.onfinality.io/public",
+    "https://solana-mainnet.public.blastapi.io",
+]
+TOKEN_PROGRAMS = [
+    "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",  # SPL Token
+    "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",  # Token-2022
+]
 MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 CACHE_TTL_SECONDS = 60
 FETCH_TIMEOUT_SECONDS = 15
 RPC_TIMEOUT_SECONDS = 8
 
 _cache = {}
+_wallet_cache = {}
 _cache_lock = threading.Lock()
 
 
@@ -156,6 +177,86 @@ def fetch_solana_rpc(mint):
     return {"largest_accounts": by_id["largest"], "supply": by_id["supply"]}
 
 
+def fetch_wallet_tokens(owner):
+    """Token mints a wallet holds, via getTokenAccountsByOwner for both
+    token programs. Read-only chain data: the wallet itself is never
+    asked to sign anything. Sequential single calls, not a JSON-RPC
+    batch: batching this method trips the public endpoint's per-method
+    rate limit (429, observed live 13 Dec 2026), single calls go
+    through. Endpoints tried in order, two rounds per program; raises
+    UpstreamError when a program cannot be read. Mirrors
+    backend/worker.js fetchWalletTokens.
+    """
+    by_mint = {}
+    last_error = None
+    for program_id in TOKEN_PROGRAMS:
+        payload = json.dumps({
+            "jsonrpc": "2.0", "id": 1,
+            "method": "getTokenAccountsByOwner",
+            "params": [owner, {"programId": program_id},
+                       {"encoding": "jsonParsed"}],
+        }).encode()
+        values = None
+        for round_ in range(2):
+            if round_:
+                time.sleep(1.5)
+            for endpoint in SOLANA_RPC_ENDPOINTS:
+                request = urllib.request.Request(
+                    endpoint, data=payload, headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": "still-alive-checker",
+                    })
+                try:
+                    with urllib.request.urlopen(
+                            request, timeout=20) as response:
+                        reply = json.loads(response.read().decode("utf-8"))
+                except urllib.error.HTTPError as e:
+                    last_error = UpstreamError(
+                        f"Solana RPC returned HTTP {e.code}", status=e.code)
+                    continue
+                except Exception as e:
+                    last_error = UpstreamError(
+                        f"Solana RPC request failed ({type(e).__name__})")
+                    continue
+                if not isinstance(reply, dict) or reply.get("error") \
+                        or not isinstance(reply.get("result"), dict) \
+                        or not isinstance(reply["result"].get("value"), list):
+                    last_error = UpstreamError(
+                        "Solana RPC returned an error")
+                    continue
+                values = reply["result"]["value"]
+                break
+            if values is not None:
+                break
+        if values is None:
+            raise last_error or UpstreamError("Solana RPC unavailable")
+        for entry in values:
+            try:
+                info = entry["account"]["data"]["parsed"]["info"]
+                mint = info["mint"]
+                token_amount = info["tokenAmount"]
+                amount = token_amount.get("uiAmount")
+                if amount is None:
+                    amount = (float(token_amount["amount"])
+                              / 10 ** int(token_amount["decimals"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not isinstance(mint, str) or not amount or amount <= 0:
+                continue
+            if mint in by_mint:
+                by_mint[mint]["amount_ui"] += amount
+            else:
+                by_mint[mint] = {
+                    "mint": mint,
+                    "amount_ui": amount,
+                    "decimals": token_amount.get("decimals"),
+                }
+        time.sleep(0.6)
+    tokens = sorted(by_mint.values(),
+                    key=lambda t: t["amount_ui"], reverse=True)
+    return {"owner": owner, "count": len(tokens), "tokens": tokens[:50]}
+
+
 def check_token(mint, key):
     """Fetch token endpoints + RPC fallback concurrently, compute verdict."""
     base = f"/onchain/networks/solana/tokens/{mint}"
@@ -236,6 +337,32 @@ class Handler(SimpleHTTPRequestHandler):
             _cache[mint] = (now, result)
         self.send_json(result)
 
+    def handle_wallet(self, query):
+        owner = (query.get("owner") or [""])[0].strip()
+        if not MINT_RE.match(owner):
+            self.send_json(
+                {"error": "invalid wallet address: expected a base58 "
+                          "Solana address (32-44 characters)"},
+                status=400)
+            return
+        now = time.time()
+        with _cache_lock:
+            cached = _wallet_cache.get(owner)
+            if cached and now - cached[0] < CACHE_TTL_SECONDS:
+                self.send_json(cached[1])
+                return
+        try:
+            result = fetch_wallet_tokens(owner)
+        except UpstreamError as e:
+            self.send_json(
+                {"error": f"could not read that wallet: {e}. "
+                          "Try again in a minute."},
+                status=502)
+            return
+        with _cache_lock:
+            _wallet_cache[owner] = (now, result)
+        self.send_json(result)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -253,6 +380,9 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/check":
             self.handle_check(query)
+            return
+        if path == "/api/wallet":
+            self.handle_wallet(query)
             return
         if path == "/api/cohorts":
             self.send_json({"cohorts": list_results()})

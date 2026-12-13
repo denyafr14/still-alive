@@ -27,6 +27,22 @@ key is held only as the `COINGECKO_API_KEY` worker secret.
   - `503` `COINGECKO_API_KEY` secret not set on the worker
   - A CoinGecko 404 is a verdict (`not-indexed`, HTTP 200), not an error:
     dead tokens vanish from the live index, and absence is the finding.
+- `GET /api/wallet?owner=<base58>` → token mints a wallet holds:
+  `{"owner", "count", "tokens": [{"mint", "amount_ui", "decimals"}]}`
+  sorted by amount descending, capped at 50 (`count` is the full
+  number). Read from the public Solana RPC
+  (`getTokenAccountsByOwner`, both token programs, endpoints tried in
+  order: `api.mainnet-beta.solana.com`, `api.mainnet.solana.com`,
+  `solana-rpc.publicnode.com`, Alchemy demo, OnFinality public,
+  BlastAPI public). Sequential single calls, not a JSON-RPC batch:
+  batching trips the per-method rate limit. Note the public RPC
+  answers browser/residential IPs but returns 403 to Cloudflare
+  egress (observed live 13 Dec 2026), so the page reads holdings from
+  the visitor's browser first and this route is the fallback; it works
+  in local `server.py` runs. Same rate-limit bucket and 60-second
+  cache (per owner) as `/api/check`. `400` invalid owner, `502` when
+  every RPC endpoint fails. Read-only chain data: connecting a wallet
+  on the page only reads its public key; nothing is ever signed.
 
 Per check, the worker fetches four CoinGecko Pro onchain endpoints
 concurrently (`tokens/{mint}`, `.../pools`, `.../info`,

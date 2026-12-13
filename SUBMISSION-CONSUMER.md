@@ -36,6 +36,9 @@ alive? Paste a mint address. You get one verdict card:
 - A "Copy obituary" button and a "Share on X" button for sharing the
   verdict anywhere.
 - Batch check: paste up to 20 mints, get one verdict row each.
+- Wallet scan: connect Phantom or Solflare read-only (public key only;
+  we never ask you to sign anything) and every token the wallet holds
+  is checked, with a summary of how many are still alive.
 
 "Not indexed" is a verdict, not an error. CoinGecko's index is live:
 dead tokens vanish from it. Absence is part of the answer.
@@ -90,8 +93,11 @@ The product is Solana-native: the input is a Solana mint, every query
 is scoped to Solana, origin detection recognises Pump.fun, Meteora
 DBC, Raydium LaunchLab, and Boop.fun, graduation comes from the
 bonding-curve lifecycle, and mint/freeze authority and holder
-concentration are Solana token properties. The base rates were
-measured on Solana launchpad cohorts.
+concentration are Solana token properties. Wallet scan connects
+Phantom or Solflare read-only — public key only, never a signature —
+and reads the wallet's token accounts from the Solana RPC
+(`getTokenAccountsByOwner`) to check everything it holds. The base
+rates were measured on Solana launchpad cohorts.
 
 ## Team
 

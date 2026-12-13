@@ -149,6 +149,16 @@ CoinGecko `top_holders` normally supplies the figure and the RPC answer,
 when it comes, is labelled by source in the payload. The base rates the
 verdict is judged against were measured on Solana launchpad cohorts.
 
+Wallet scan connects a Phantom or Solflare wallet read-only: the page
+reads the wallet's public key and nothing else. Read-only. We never ask
+you to sign anything — no transactions, no message signing. The page
+then reads the wallet's token accounts from the public Solana RPC
+(`getTokenAccountsByOwner`, both token programs, from the visitor's own
+browser — the RPC blocks datacenter egress, so the hosted backend's
+`/api/wallet` is only a fallback; it works in local runs) and
+batch-checks what the wallet holds. Pasting a mint by hand works the
+same without a wallet.
+
 ## The survival rule
 
 One rule, used by the checker and the research alike. A token is

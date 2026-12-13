@@ -83,7 +83,14 @@
       <p class="batch-toggle-row">
         <button type="button" id="batch-toggle" class="batch-toggle">Check several mints at once</button>
       </p>
+      <p class="wallet-row">
+        <button type="button" id="wallet-button" class="wallet-button">Connect wallet</button>
+        <span id="wallet-state" class="wallet-state hidden"></span>
+      </p>
+      <p class="wallet-note">Scan the tokens in your wallet.
+        Read-only. We never ask you to sign anything.</p>
     </form>
+    <p id="wallet-summary" class="wallet-summary hidden" role="status"></p>
     <p id="batch-progress" class="batch-progress hidden" role="status"></p>
     <div id="batch-results" class="batch-results"></div>
     <p id="form-error" class="form-error hidden" role="alert"></p>
