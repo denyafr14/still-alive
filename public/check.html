@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Still Alive? — Solana token survival checker</title>
+<meta name="description" content="Paste a Solana token mint and get its survival verdict, backed by cohort research on ~330,000 launchpad tokens. Data by CoinGecko API.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="check.css">
+</head>
+<body class="checker">
+<div class="nebula nebula-a" aria-hidden="true"></div>
+<div class="nebula nebula-b" aria-hidden="true"></div>
+<div class="nebula nebula-c" aria-hidden="true"></div>
+
+<header class="masthead checker-masthead">
+  <div class="mast-left">
+    <span class="wordmark wordmark-orbit">STILL ALIVE?</span>
+    <span class="mast-div" aria-hidden="true"></span>
+    <span class="mast-sub">Solana token survival checker</span>
+  </div>
+  <div class="mast-right">
+    <a class="nav-link" href="index.html">← Launchpad Survival dashboard</a>
+    <span class="attrib"><span class="dot" aria-hidden="true"></span>Data by CoinGecko API</span>
+  </div>
+</header>
+
+<main class="checker-main">
+  <section class="checker-hero">
+    <p class="eyebrow">Launchpad Survival · Token checker</p>
+    <h1 class="checker-title">Still <span class="title-glow">Alive?</span></h1>
+    <p class="checker-tagline">Paste a Solana token. Get its survival verdict —
+      judged by the same rule we measured on ~330,000 launchpad tokens:
+      still indexed, real liquidity, real trades.</p>
+
+    <form id="check-form" class="check-form" autocomplete="off">
+      <label class="sr-only" for="mint-input">Solana token mint address</label>
+      <input id="mint-input" class="mint-input mono" type="text"
+             placeholder="Paste a Solana token mint address…"
+             spellcheck="false" autocapitalize="off" autocorrect="off"
+             inputmode="text" enterkeyhint="search">
+      <button id="check-button" class="check-button" type="submit">Check</button>
+    </form>
+    <p id="form-error" class="form-error hidden" role="alert"></p>
+
+    <div class="sample-row">
+      <span class="sample-label">Try a sample:</span>
+      <div id="sample-chips" class="chips"></div>
+    </div>
+    <p id="mode-notice" class="mode-notice hidden" role="status"></p>
+  </section>
+
+  <section id="verdict-section" class="verdict-section hidden" aria-live="polite">
+    <div id="verdict-card"></div>
+  </section>
+
+  <section class="how">
+    <h2>How the verdict works</h2>
+    <div class="how-grid">
+      <div class="how-card">
+        <h3>The rule</h3>
+        <p>A token is <strong>alive</strong> iff it is still in the CoinGecko
+          index, its total reserve is at least <strong>$1,000</strong>, and its
+          trailing 24h volume is above <strong>$0</strong>. Missing data counts
+          as failure, never as unknown. Reserve parked with zero trades is
+          <strong>dying</strong> (zombie liquidity); under $100 is
+          <strong>dead</strong>.</p>
+      </div>
+      <div class="how-card">
+        <h3>Not indexed = a verdict</h3>
+        <p>The CoinGecko index is live: dead pools vanish from it. In our
+          Oct 5–12 cohort, only ~494 of ~329,700 launches were still indexed
+          at day 30, and at most ~241 still had real liquidity —
+          <strong>≤ ~0.07%</strong>. If a token is not in the index, that
+          absence is the finding.</p>
+      </div>
+      <div class="how-card">
+        <h3>No fake score</h3>
+        <p>No invented survival probability. You get the verdict, a transparent
+          checklist with the actual values, and the measured base rates —
+          labelled survivors-only where that is what they are. The GT score
+          shown is CoinGecko's own, labelled as such.</p>
+      </div>
+    </div>
+    <p class="how-more">Full cohort study, decay curve and methodology:
+      <a href="index.html">Launchpad Survival dashboard</a>.</p>
+  </section>
+</main>
+
+<footer class="checker-footer">
+  <p>Data by CoinGecko API</p>
+  <p class="disclaimer">Research tool · not investment advice</p>
+</footer>
+
+<script src="check.js"></script>
+</body>
+</html>

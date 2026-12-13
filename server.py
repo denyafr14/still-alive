@@ -1,33 +1,59 @@
-"""Static dashboard server — serves ONLY local cached data.
+"""Dashboard + "Still Alive?" checker server.
 
 Usage:
-    python3 server.py            # http://localhost:8000
-    python3 server.py --port 8080
+    python3 server.py                          # http://localhost:8000
+    COINGECKO_API_KEY=... python3 server.py    # + live token checks
 
-This server NEVER calls CoinGecko and NEVER touches the API key.
-It serves the dashboard in public/ and the JSON APIs:
+Dashboard routes serve ONLY local cached data and never call CoinGecko.
+The one live route is the token checker, which proxies CoinGecko
+server-side (the API sends no CORS headers, and the key must never reach
+the browser):
 
-  GET /api/health              {"status": "ok", ...}
+  GET /api/health              {"status": "ok", "checker": "live"|"no-key", ...}
   GET /api/cohorts             list of data/results/*.json (cohort, day, status)
   GET /api/results?cohort=YYYY-MM-DD&day=7|30
                                one results file (or 404 JSON error)
   GET /api/sample              the labeled pilot sample (data/sample/pilot-oct.json)
+  GET /api/check?mint=<mint>   survival verdict for one Solana token mint.
+                               Needs COINGECKO_API_KEY in the environment;
+                               without it, returns 503 and the checker page
+                               falls back to bundled sample verdicts.
   GET /                        the dashboard (public/index.html)
+  GET /check.html              the Still Alive? checker (public/check.html)
 
+The API key is read from the environment only. It is never logged, never
+returned to the browser, and never written to disk by this server.
 Standard library only.
 """
 
 import argparse
 import glob
+import http.client
 import json
 import os
+import re
+import threading
+import time
+import urllib.error
 import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+import verdict as verdict_module
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC_DIR = os.path.join(ROOT, "public")
 RESULTS_DIR = os.path.join(ROOT, "data", "results")
 SAMPLE_PATH = os.path.join(ROOT, "data", "sample", "pilot-oct.json")
+
+CG_BASE = "https://pro-api.coingecko.com/api/v3"
+MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
+CACHE_TTL_SECONDS = 60
+FETCH_TIMEOUT_SECONDS = 15
+
+_cache = {}
+_cache_lock = threading.Lock()
 
 
 def load_json(path):
@@ -53,12 +79,81 @@ def list_results():
     return out
 
 
+class UpstreamError(Exception):
+    """CoinGecko fetch failed after retry (never carries the key)."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def fetch_coingecko(path, key):
+    """GET one CoinGecko endpoint. Returns parsed JSON, or None on 404.
+
+    One retry on HTTP 429/5xx or transport error. Raises UpstreamError
+    otherwise. Error messages contain no headers and no key.
+    """
+    url = CG_BASE + path
+    last_error = None
+    for attempt in range(2):
+        request = urllib.request.Request(url, headers={
+            "x-cg-pro-api-key": key,
+            "accept": "application/json",
+        })
+        try:
+            with urllib.request.urlopen(
+                    request, timeout=FETCH_TIMEOUT_SECONDS) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            last_error = UpstreamError(
+                f"CoinGecko returned HTTP {e.code}", status=e.code)
+            if e.code != 429 and e.code < 500:
+                raise last_error
+        except (urllib.error.URLError, http.client.HTTPException,
+                TimeoutError, ConnectionError, ValueError) as e:
+            last_error = UpstreamError(
+                f"CoinGecko request failed ({type(e).__name__})")
+        if attempt == 0:
+            time.sleep(1.0)
+    raise last_error
+
+
+def check_token(mint, key):
+    """Fetch the three token endpoints concurrently, compute the verdict."""
+    base = f"/onchain/networks/solana/tokens/{mint}"
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = {
+            "token": pool.submit(fetch_coingecko, base, key),
+            "pools": pool.submit(fetch_coingecko, base + "/pools", key),
+            "info": pool.submit(fetch_coingecko, base + "/info", key),
+        }
+        docs = {}
+        errors = {}
+        for name, future in futures.items():
+            try:
+                docs[name] = future.result()
+            except UpstreamError as e:
+                docs[name] = None
+                errors[name] = e
+    # A 404 on the token itself is a verdict (not indexed), not an error.
+    # Hard failures on token/pools make any verdict dishonest -> surface.
+    # Info is supplementary: degrade to "not available" checklist rows.
+    if "token" in errors:
+        raise errors["token"]
+    if docs["token"] is not None and "pools" in errors:
+        raise errors["pools"]
+    return verdict_module.compute_verdict(
+        mint, docs["token"], docs["pools"], docs["info"])
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=PUBLIC_DIR, **kwargs)
 
     def log_message(self, *args):
-        pass  # keep stdout quiet; the dashboard is a local dev server
+        pass  # keep stdout quiet; also keeps request URLs out of logs
 
     def send_json(self, obj, status=200):
         body = json.dumps(obj).encode()
@@ -68,16 +163,56 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def handle_check(self, query):
+        mint = (query.get("mint") or [""])[0].strip()
+        if not MINT_RE.match(mint):
+            self.send_json(
+                {"error": "invalid mint address: expected a base58 Solana "
+                          "address (32-44 characters)"},
+                status=400)
+            return
+        key = os.environ.get("COINGECKO_API_KEY", "").strip()
+        if not key:
+            self.send_json(
+                {"error": "live checks are off: COINGECKO_API_KEY is not set "
+                          "on the server. Restart with "
+                          "COINGECKO_API_KEY=<your key> python3 server.py "
+                          "(see .env.example). Sample verdicts still work."},
+                status=503)
+            return
+        now = time.time()
+        with _cache_lock:
+            cached = _cache.get(mint)
+            if cached and now - cached[0] < CACHE_TTL_SECONDS:
+                self.send_json(cached[1])
+                return
+        try:
+            result = check_token(mint, key)
+        except UpstreamError as e:
+            self.send_json(
+                {"error": f"{e}. Try again in a moment."}, status=502)
+            return
+        with _cache_lock:
+            _cache[mint] = (now, result)
+        self.send_json(result)
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
 
         if path == "/api/health":
-            self.send_json({"status": "ok",
-                            "cohorts": len(list_results()),
-                            "note": "serves local cached data only; "
-                                    "never calls CoinGecko"})
+            self.send_json({
+                "status": "ok",
+                "cohorts": len(list_results()),
+                "checker": "live" if os.environ.get("COINGECKO_API_KEY")
+                           else "no-key",
+                "note": "dashboard serves local cached data; /api/check "
+                        "proxies CoinGecko when a key is configured",
+            })
+            return
+        if path == "/api/check":
+            self.handle_check(query)
             return
         if path == "/api/cohorts":
             self.send_json({"cohorts": list_results()})
@@ -105,7 +240,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             self.send_json(load_json(fpath))
             return
-        # Everything else: static files from public/ (index.html, app.js, styles.css).
+        # Everything else: static files from public/ (index.html, check.html,
+        # app.js, check.js, styles.css, sample-checks.json, ...).
         # Block path traversal outside public/.
         if path == "/":
             path = "/index.html"
@@ -116,6 +252,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"not found")
             return
+        # SimpleHTTPRequestHandler serves self.path; rewrite "/" -> index.
+        self.path = path
         super().do_GET()
 
 
@@ -126,8 +264,12 @@ def main():
     args = ap.parse_args()
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"dashboard: http://{args.host}:{args.port}/")
-    print(f"api:       http://{args.host}:{args.port}/api/health")
-    print("serving local cached data only — no CoinGecko calls, no API key used.")
+    print(f"checker:   http://{args.host}:{args.port}/check.html")
+    if os.environ.get("COINGECKO_API_KEY"):
+        print("live token checks: ON (key read from environment, never logged)")
+    else:
+        print("live token checks: OFF (set COINGECKO_API_KEY to enable; "
+              "sample verdicts still work)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
